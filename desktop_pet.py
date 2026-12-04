@@ -10,6 +10,7 @@ import os
 import random
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import QLockFile, QPoint, QRectF, QTimer, Qt
@@ -237,6 +238,8 @@ class PetWindow(QWidget):
                 duration = random.uniform(2.5, 4.5)
             elif manual and name in ("fish", "music", "sit", "working"):
                 duration = 12.0
+            elif name == "sleep":
+                duration = 20.0 if manual else 30.0
             else:
                 duration = 0.0
         self.action_until = self.frame_time + duration if duration else 0.0
@@ -249,19 +252,43 @@ class PetWindow(QWidget):
         self.frame_time = time.monotonic()
         self.next_auto_at = self.frame_time + random.uniform(18, 35)
 
+    @staticmethod
+    def time_block() -> str:
+        """Return a simple daily routine block; automatic actions follow this clock."""
+        hour = datetime.now().hour
+        if 0 <= hour < 7:
+            return "night"
+        if 7 <= hour < 9:
+            return "morning"
+        if 9 <= hour < 12 or 14 <= hour < 18:
+            return "work"
+        if 12 <= hour < 14:
+            return "noon"
+        if 18 <= hour < 22:
+            return "evening"
+        return "late"
+
+    def routine_choices(self) -> list[str]:
+        """Choose actions from the time of day, independent of keyboard or mouse input."""
+        routines = {
+            "night": ["sleep"] * 5 + ["sit"],
+            "morning": ["wave"] * 3 + ["stretch"] * 2 + ["sit", "walk-left", "walk-right"],
+            "work": ["working"] * 4 + ["review"] * 2 + ["stretch", "sit"],
+            "noon": ["music"] * 3 + ["sit"] * 2 + ["fish", "stretch"],
+            "evening": ["fish"] * 3 + ["music"] * 2 + ["wave", "walk-left", "walk-right"],
+            "late": ["sleep"] * 3 + ["fish", "music", "sit"],
+        }
+        choices = list(routines[self.time_block()])
+        if not self.roaming:
+            choices = [name for name in choices if not name.startswith("walk")] or ["sit"]
+        return choices
+
     def auto_action(self) -> None:
-        inactive = seconds_since_input()
-        if inactive < 15:
-            choices = ["working"] * 3 + ["review"] * 2 + ["fish", "sit", "stretch"]
-        elif inactive < 90:
-            choices = ["fish"] * 3 + ["sit"] * 2 + ["music", "wave", "stretch"]
-        else:
-            choices = ["fish"] * 3 + ["sit"] * 2 + ["music"] * 2 + ["stretch"]
-        if self.roaming:
-            choices.append(random.choice(("walk-left", "walk-right")))
-        name = random.choice(choices)
-        self.start_action(name, duration=random.uniform(5, 9) if name in
-                          ("fish", "working", "music", "sit") else None)
+        name = random.choice(self.routine_choices())
+        duration = random.uniform(8, 14) if name in ("fish", "working", "music", "sit", "review") else None
+        if name == "sleep":
+            duration = random.uniform(24, 40)
+        self.start_action(name, duration=duration)
 
     def begin_goodbye(self) -> None:
         if self.closing:
@@ -289,22 +316,14 @@ class PetWindow(QWidget):
                 self.start_action("wave")
                 return
         elif self.state == "sleep":
-            if seconds_since_input() < 2 and now >= self.sleep_min_until and self.action_until == 0:
-                self.action_until = now
-                self.frame_index = 6
-            elif self.action_until:
-                self.frame_index += 1
-                if self.frame_index >= 8:
-                    self.finish_action()
+            if self.action_until and now >= self.action_until:
+                self.finish_action()
             elif self.frame_index < 3:
                 self.frame_index += 1
             elif now - self.frame_time >= 0.8:
                 self.frame_index = 3 + (self.frame_index - 2) % 3
                 self.frame_time = now
         elif self.state == "idle":
-            if seconds_since_input() >= 240:
-                self.start_action("sleep")
-                return
             self.frame_index = (self.frame_index + 1) % len(self.frames["idle"])
             if now >= self.next_auto_at:
                 self.auto_action()
