@@ -18,6 +18,7 @@ from PySide6.QtWidgets import QApplication, QInputDialog, QMenu, QSystemTrayIcon
 
 
 CELL_W, CELL_H = 192, 208
+APP_TITLE = "GPT卓宠"
 ROWS = {
     "idle": (0, 6),
     "walk-right": (1, 8),
@@ -108,7 +109,7 @@ class PetWindow(QWidget):
         self.display_pixmap = self.frames["boot"][0]
         self.smoke_output = smoke_output
 
-        self.setWindowTitle(f"{self.pet_name}桌宠")
+        self.setWindowTitle(f"{APP_TITLE} · {self.pet_name}")
         self.setWindowFlags(
             Qt.WindowType.Tool
             | Qt.WindowType.FramelessWindowHint
@@ -121,7 +122,7 @@ class PetWindow(QWidget):
         self.position_initially()
         self.menu = self.make_menu()
         self.tray = QSystemTrayIcon(QIcon(str(resource_path("cyber_icon.ico"))), self)
-        self.tray.setToolTip(f"{self.pet_name}桌宠")
+        self.tray.setToolTip(f"{APP_TITLE} · {self.pet_name}")
         self.tray.setContextMenu(self.menu)
         self.tray.activated.connect(self.on_tray_activated)
         self.tray.show()
@@ -192,8 +193,8 @@ class PetWindow(QWidget):
         name, accepted = QInputDialog.getText(self, "修改桌宠名字", "名字：", text=self.pet_name)
         if accepted and name.strip():
             self.pet_name = name.strip()[:24]
-            self.setWindowTitle(f"{self.pet_name}桌宠")
-            self.tray.setToolTip(f"{self.pet_name}桌宠")
+            self.setWindowTitle(f"{APP_TITLE} · {self.pet_name}")
+            self.tray.setToolTip(f"{APP_TITLE} · {self.pet_name}")
             self.save_config()
 
     def set_roaming(self, enabled: bool) -> None:
@@ -427,7 +428,7 @@ def main() -> int:
     parser.add_argument("--smoke-final-output", type=Path, help="Capture the pet after the opening")
     args = parser.parse_args()
     app = QApplication(sys.argv[:1])
-    app.setApplicationName("桌面精灵")
+    app.setApplicationName(APP_TITLE)
     app.setQuitOnLastWindowClosed(False)
     lock = None
     smoke_path = args.smoke_output or args.smoke_final_output
@@ -463,3 +464,4 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
