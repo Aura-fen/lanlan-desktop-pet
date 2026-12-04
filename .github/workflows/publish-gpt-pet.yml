@@ -1,0 +1,40 @@
+name: Publish GPT卓宠 ZIP
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/publish-gpt-pet.yml
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Build GPT卓宠
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pyinstaller
+          python -m PyInstaller --noconfirm --clean desktop_pet.spec
+      - name: Package shareable ZIP
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path 'bundle/GPT卓宠' -Force | Out-Null
+          Copy-Item -LiteralPath 'dist/GPT卓宠.exe' -Destination 'bundle/GPT卓宠/GPT卓宠.exe'
+          Copy-Item -LiteralPath '使用说明.txt' -Destination 'bundle/GPT卓宠/使用说明.txt'
+          Copy-Item -LiteralPath '预览.gif' -Destination 'bundle/GPT卓宠/预览.gif'
+          Compress-Archive -LiteralPath 'bundle/GPT卓宠' -DestinationPath 'dist/GPT-zhuochong-share.zip' -Force
+      - name: Publish release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create v1.1.0 'dist/GPT-zhuochong-share.zip' --target $env:GITHUB_SHA --title 'GPT卓宠 v1.1.0' --notes '应用名称更新为 GPT卓宠。下载分享压缩包，解压后运行 GPT卓宠.exe；附使用说明和预览 GIF。'
