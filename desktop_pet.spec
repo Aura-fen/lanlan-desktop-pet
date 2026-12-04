@@ -26,7 +26,7 @@ pyz = PYZ(a.pure)
 
 exe = EXE(
     pyz, a.scripts, a.binaries, a.datas, [],
-    name='桌面精灵_徽记汇聚版',
+    name='GPT卓宠',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -41,3 +41,4 @@ exe = EXE(
     entitlements_file=None,
     icon=['assets/cyber_icon.ico'],
 )
+
