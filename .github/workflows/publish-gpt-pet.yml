@@ -37,4 +37,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release create v1.1.0 'dist/GPT-zhuochong-share.zip' --target $env:GITHUB_SHA --title 'GPT卓宠 v1.1.0' --notes '应用名称更新为 GPT卓宠。下载分享压缩包，解压后运行 GPT卓宠.exe；附使用说明和预览 GIF。'
+          gh release create v1.2.0 'dist/GPT-zhuochong-share.zip' --target $env:GITHUB_SHA --title 'GPT卓宠 v1.2.0' --notes '按时间段自动轮换待机动作；站立更安静；坐下时增加软椅背景。下载分享压缩包，解压后运行 GPT卓宠.exe。'
