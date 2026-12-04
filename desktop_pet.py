@@ -324,7 +324,10 @@ class PetWindow(QWidget):
                 self.frame_index = 3 + (self.frame_index - 2) % 3
                 self.frame_time = now
         elif self.state == "idle":
-            self.frame_index = (self.frame_index + 1) % len(self.frames["idle"])
+            # Keep a quiet standing pose; only change expression occasionally.
+            if now - self.frame_time >= 1.4:
+                self.frame_index = 1 if self.frame_index == 0 else 0
+                self.frame_time = now
             if now >= self.next_auto_at:
                 self.auto_action()
         elif self.state.startswith("walk"):
@@ -366,8 +369,31 @@ class PetWindow(QWidget):
 
     def render(self) -> None:
         frame = self.chosen_frame()
-        self.display_pixmap = frame.scaled(self.size(), Qt.AspectRatioMode.IgnoreAspectRatio,
-                                           Qt.TransformationMode.SmoothTransformation)
+        character = frame.scaled(self.size(), Qt.AspectRatioMode.IgnoreAspectRatio,
+                                 Qt.TransformationMode.SmoothTransformation)
+        if self.state == "sit":
+            # A small, quiet reading-chair silhouette sits behind the character.
+            composite = QPixmap(self.size())
+            composite.fill(Qt.GlobalColor.transparent)
+            chair = QPainter(composite)
+            s = self.scale
+            chair.setPen(QPen(QColor("#8b72c6"), max(1, round(2 * s))) )
+            chair.setBrush(QColor(95, 75, 145, 225))
+            chair.drawRoundedRect(round(22 * s), round(72 * s), round(148 * s), round(100 * s),
+                                  round(18 * s), round(18 * s))
+            chair.setBrush(QColor(130, 105, 185, 235))
+            chair.drawRoundedRect(round(15 * s), round(132 * s), round(162 * s), round(42 * s),
+                                  round(16 * s), round(16 * s))
+            chair.setPen(QPen(QColor("#6d579f"), max(1, round(3 * s))))
+            chair.drawLine(round(35 * s), round(170 * s), round(28 * s), round(202 * s))
+            chair.drawLine(round(157 * s), round(170 * s), round(164 * s), round(202 * s))
+            chair.end()
+            painter = QPainter(composite)
+            painter.drawPixmap(0, 0, character)
+            painter.end()
+            self.display_pixmap = composite
+        else:
+            self.display_pixmap = character
         self.setMask(self.display_pixmap.mask())
         self.update()
 
