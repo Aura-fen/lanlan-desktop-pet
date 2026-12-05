@@ -1,3 +1,4 @@
+from storage import DATA
 """One coherent preferences window with four lightweight pages."""
 import json
 from PySide6.QtCore import Qt
@@ -24,6 +25,7 @@ def open_preferences(pet,initial=0):
     def spin(form,key,label,value,minimum,maximum,suffix):
         box=QSpinBox();box.setRange(minimum,maximum);box.setValue(value);box.setSuffix(suffix);form.addRow(label,box);fields[key]=box;return box
     pet_name=QLineEdit(pet.companion_name);pet_name.setMaxLength(16);forms[0].addRow('她的名字',pet_name)
+    data_location=QLabel(str(DATA.root));data_location.setWordWrap(True);data_location.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse);forms[0].addRow('对话保存位置',data_location)
     pref=pet.preferences
     from PySide6.QtWidgets import QGridLayout
     clock_widget=QWidget();clock=QGridLayout(clock_widget);clock.setContentsMargins(0,0,0,6);clock.setSpacing(10)
@@ -53,7 +55,7 @@ def open_preferences(pet,initial=0):
     key=QLineEdit();key.setEchoMode(QLineEdit.EchoMode.Password);key.setPlaceholderText('已保存，留空即可' if key_path().exists() else '填写你的 API 密钥');forms[3].addRow('API 密钥',key)
     hint=QLabel('密钥由当前 Windows 账户加密保存。发送的聊天、当前对话和已记住的偏好交给 DeepSeek 处理。');hint.setWordWrap(True);hint.setStyleSheet('color:#a093ab;font-size:11px;');forms[3].addRow(hint)
     note=QLabel('');note.setWordWrap(True);note.setStyleSheet('color:#ad657a;font-size:12px;');outer.addWidget(note)
-    footer=QHBoxLayout();footer.addWidget(QLabel('GPT桌宠 4.0 · 记忆陪伴'));footer.addStretch();cancel=QPushButton('取消');save=QPushButton('保存');save.setStyleSheet('background:#bda4d8;color:white;');footer.addWidget(cancel);footer.addWidget(save);outer.addLayout(footer)
+    footer=QHBoxLayout();footer.addWidget(QLabel('GPT桌宠 4.0.1 · 记忆陪伴'));footer.addStretch();cancel=QPushButton('取消');save=QPushButton('保存');save.setStyleSheet('background:#bda4d8;color:white;');footer.addWidget(cancel);footer.addWidget(save);outer.addLayout(footer)
     def accept():
         values={key:(widget.isChecked() if isinstance(widget,QCheckBox) else widget.value()) for key,widget in fields.items()}
         hours=[values[k] for k in ('wake','study','lunch','afternoon','evening','bedtime')]
@@ -64,7 +66,7 @@ def open_preferences(pet,initial=0):
             new_name=clean_name(pet_name.text())
             if values['startup']!=pref['startup']:pet.set_startup(values['startup'])
             if key.text().strip():save_key(key.text())
-            path=config_path();path.parent.mkdir(parents=True,exist_ok=True);path.write_text(json.dumps({'model':model.currentText().strip()},ensure_ascii=False),encoding='utf-8')
+            DATA.write_json('deepseek-settings.json',{'model':model.currentText().strip()})
             roaming=values.pop('roaming');gaze=values.pop('follow_cursor');game=values.pop('game_forced')
             pref.update(values);pref['game_list']=game_list.text().strip()
             pet.set_roaming(roaming);pet.set_follow_cursor(gaze)

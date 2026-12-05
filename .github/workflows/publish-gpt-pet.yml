@@ -1,4 +1,4 @@
-name: Publish GPT桌宠 4.0
+name: Publish GPT桌宠 4.0.1
 
 on:
   push:
@@ -25,6 +25,8 @@ jobs:
       - name: Check memory and model permissions
         run: |
           python -m pip install -r requirements.txt
+          python check_storage.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python check_memory_security.py
       - name: Check companion behavior
         run: python check_companion.py
@@ -50,9 +52,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release view v4.0.0 2>$null
+          gh release view v4.0.1 2>$null
           if ($LASTEXITCODE -eq 0) {
-            gh release upload v4.0.0 'dist/GPT-zhuochong-share.zip' --clobber
+            gh release upload v4.0.1 'dist/GPT-zhuochong-share.zip' --clobber
           } else {
-            gh release create v4.0.0 'dist/GPT-zhuochong-share.zip' --target $env:GITHUB_SHA --title 'GPT桌宠 4.0 · 记忆陪伴版' --notes '可管理的本机加密记忆、自定义名字、圆润聊天框；直接人形启动；模型只返回文字。填写自己的DeepSeek API即可聊天。'
+            gh release create v4.0.1 'dist/GPT-zhuochong-share.zip' --target $env:GITHUB_SHA --title 'GPT桌宠 4.0.1 · 记忆陪伴版' --notes '可管理的本机加密记忆、自定义名字、圆润聊天框；直接人形启动；模型只返回文字。填写自己的DeepSeek API即可聊天。'
           }

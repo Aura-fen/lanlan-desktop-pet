@@ -18,3 +18,4 @@ instance.lock
 *.log
 发布待替换/
 构建缓存/
+数据/

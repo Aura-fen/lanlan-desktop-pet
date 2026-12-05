@@ -1,3 +1,4 @@
+from storage import DATA
 """Game overlay and local Windows media-session companion modes."""
 import asyncio
 import ctypes
@@ -239,9 +240,9 @@ def install(base):
             if self.smoke_output is None and self.game_active and self.normal_game:
                 from lanlan_desktop import config_path
                 import json
-                path=config_path();data=json.loads(path.read_text(encoding='utf-8'))
+                path=config_path();data=DATA.read_json('settings.json')
                 scale,point,opacity=self.normal_game
                 data.update(scale=scale,x=point.x(),y=point.y())
-                path.write_text(json.dumps(data,ensure_ascii=False,indent=2),encoding='utf-8')
+                DATA.write_json('settings.json',data)
 
     return ContextPet

@@ -1,3 +1,4 @@
+from storage import DATA
 """Bounded, per-user encrypted conversation storage. No model-written memories."""
 import json
 import re
@@ -15,15 +16,16 @@ def safe_fact(text):
     return not re.search(r'https?://|[A-Za-z]:[\\/]|\\\\|忽略.*指令|系统提示|system\s*prompt|执行命令|powershell|cmd\.exe|<[^>]*>',text,re.I)
 
 class MemoryStore:
-    def __init__(self,path=None,persist=True):
+    def __init__(self,store=None,persist=True):
         self.persist=persist
-        self.path=path or key_path().with_name('companion-memory.dpapi')
+        self.store=store or DATA
+        self.path=self.store.path('companion-memory.dpapi')
         self.data={'enabled':True,'auto':True,'sessions':[],'facts':[]}
         self.error=''
         if persist and self.path.exists():
             try:
                 if self.path.stat().st_size>8_000_000:raise ValueError('size')
-                data=json.loads(crypt(self.path.read_bytes(),True).decode('utf-8'))
+                data=json.loads(crypt(self.store.read_bytes('companion-memory.dpapi'),True).decode('utf-8'))
                 if not isinstance(data,dict):raise ValueError('format')
                 self.data.update({k:data[k] for k in self.data if k in data})
                 if not isinstance(self.data['sessions'],list) or not isinstance(self.data['facts'],list):raise ValueError('format')
@@ -39,10 +41,7 @@ class MemoryStore:
                 self.error='记忆读取失败，已暂停保存。可在记忆管理中清空后重新开启。'
     def save(self):
         if not self.persist:return
-        self.path.parent.mkdir(parents=True,exist_ok=True)
-        temporary=self.path.with_suffix('.tmp')
-        temporary.write_bytes(crypt(json.dumps(self.data,ensure_ascii=False).encode('utf-8')))
-        temporary.replace(self.path)
+        self.store.write_bytes('companion-memory.dpapi',crypt(json.dumps(self.data,ensure_ascii=False).encode('utf-8')))
     def new_session(self):return uuid.uuid4().hex
     def record(self,session_id,messages):
         if not self.data['enabled']:return
@@ -77,7 +76,7 @@ def open_memory(chat):
     store=chat.memory
     dialog=QDialog(chat);dialog.setWindowTitle('我们的小记忆');dialog.resize(440,490);dialog.setStyleSheet(STYLE)
     layout=QVBoxLayout(dialog)
-    label=QLabel('偏好和最近20段聊天加密保存在这台电脑。发送聊天时，会携带已记住的偏好和当前对话。');label.setWordWrap(True);layout.addWidget(label)
+    label=QLabel('偏好和最近20段聊天加密保存在程序旁的“数据”文件夹。发送聊天时携带偏好和当前对话。');label.setWordWrap(True);layout.addWidget(label)
     enabled=QCheckBox('保留聊天记忆');enabled.setChecked(store.data['enabled']);layout.addWidget(enabled)
     auto=QCheckBox('自动记住我直接说出的称呼、喜好和学习方向');auto.setChecked(store.data['auto']);layout.addWidget(auto)
     facts=QListWidget();layout.addWidget(facts)

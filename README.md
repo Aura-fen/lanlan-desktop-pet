@@ -1,4 +1,4 @@
-# GPT桌宠 · 记忆陪伴版 4.0
+# GPT桌宠 · 记忆陪伴版 4.0.1
 
 一只淡紫色的桌面陪伴精灵。点击她就能聊天，名字由你决定。启动直接显示人形，日常按时间学习、侧躺、听歌、休息，陪你慢慢过一天。
 
@@ -16,11 +16,13 @@
 
 ## 数据和权限
 
-API密钥、记忆用当前Windows账户的DPAPI加密，保存于 `%LOCALAPPDATA%\GPTCompanionPet`。发行包为空白配置，每位使用者填写自己的密钥。聊天时，当前对话、已保存偏好与概括的游戏/音乐状态通过HTTPS发给DeepSeek；日常提醒在本机运行。
+API密钥、记忆用当前Windows账户的DPAPI加密，保存于 `程序所在文件夹\数据`。发行包为空白配置，每位使用者填写自己的密钥。聊天时，当前对话、已保存偏好与概括的游戏/音乐状态通过HTTPS发给DeepSeek；日常提醒在本机运行。
 
 模型只返回文字，工具执行接口已移除。文件读写、目录浏览、程序启动、终端命令均未向模型开放；记忆与设置由固定的本机代码管理。检查记录及剩余风险见 [SECURITY.md](SECURITY.md)。
 
 ## 源码运行与打包
+
+从4.0升级时先退出旧版，将 `%LOCALAPPDATA%\GPTCompanionPet` 内的 `settings.json`、`deepseek-settings.json`、`deepseek.dpapi`、`companion-memory.dpapi` 移至EXE旁的“数据”子目录，再启动新版。后续只使用这个目录。分享时只发送发布ZIP，个人“数据”目录留在自己电脑。
 
 Windows 10/11，Python 3.14：
 

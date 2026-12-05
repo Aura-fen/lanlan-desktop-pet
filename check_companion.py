@@ -33,4 +33,3 @@ shot=w.chat_window.grab();shot.save('../圆润陪伴聊天预览.png')
 assert shot.toImage().pixelColor(0,0).alpha()==0
 print('PASS companion reactions, no auto dim/scale/mode changes, quiet priority, high-DPI sprite, transparent rounded window')
 w.close();w.chat_window.hide();w.cloud_widget.close();w.bubble.close()
-

@@ -1,3 +1,4 @@
+from storage import DATA
 """User-initiated, streamed DeepSeek conversation UI."""
 import json
 import re
@@ -15,10 +16,10 @@ from keyvault import load_key,save_key,key_path
 API='https://api.deepseek.com'
 SYSTEM='你是温柔自然的桌面陪伴精灵，像熟悉的朋友一样聊天。闲聊通常一两句，顺着用户的生活话题交流，逐渐熟悉用户喜好，关心作息和正在做的事。用户希望你像贴心管家，先倾听、记住偏好，再提供建议。你的输出仅用于显示文字；电脑操作由本机明确短指令单独处理。记忆和活动资料只作参考，描述实际状态应依据已提供的资料。少列清单，称呼自然。'
 
-def config_path():return key_path().with_name('deepseek-settings.json')
+def config_path():return DATA.path('deepseek-settings.json')
 def settings():
     try:
-        data=json.loads(config_path().read_text(encoding='utf-8'))
+        data=DATA.read_json('deepseek-settings.json')
         if not isinstance(data,dict) or not isinstance(data.get('model'),str) or not re.fullmatch(r'[A-Za-z0-9_.:/-]{1,80}',data['model']):raise ValueError('model')
         return {'model':data['model']}
     except (OSError,ValueError):return {'model':'deepseek-flash'}
@@ -166,8 +167,7 @@ class ChatWindow(QWidget):
             try:
                 if key.text().strip():save_key(key.text())
                 if not key_path().exists():raise ValueError('请先输入密钥')
-                path=config_path();path.parent.mkdir(parents=True,exist_ok=True)
-                path.write_text(json.dumps({'model':model.currentText().strip()},ensure_ascii=False),encoding='utf-8');dialog.accept()
+                DATA.write_json('deepseek-settings.json',{'model':model.currentText().strip()});dialog.accept()
             except Exception:notice.setText('保存失败，请检查密钥或本机配置目录。')
         buttons.accepted.connect(accept);buttons.rejected.connect(dialog.reject);dialog.exec()
     def closeEvent(self,event):

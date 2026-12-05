@@ -1,6 +1,7 @@
 """澜澜 desktop pet for Windows, using the approved 11-row sprite sheet."""
 
 from __future__ import annotations
+from storage import DATA
 
 import argparse
 import ctypes
@@ -46,13 +47,12 @@ def resource_path(name: str) -> Path:
 
 
 def config_path() -> Path:
-    local = Path(os.environ.get("LOCALAPPDATA", Path.home()))
-    return local / "GPTCompanionPet" / "settings.json"
+    return DATA.path('settings.json')
 
 
 def load_config() -> dict:
     try:
-        data = json.loads(config_path().read_text(encoding="utf-8"))
+        data = DATA.read_json('settings.json')
         return data if isinstance(data, dict) else {}
     except (OSError, ValueError):
         return {}
@@ -457,27 +457,27 @@ class PetWindow(QWidget):
     def save_config(self) -> None:
         if self.smoke_output is not None:
             return
-        path = config_path()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps({"x": self.x(), "y": self.y(), "scale": self.scale,
-                                    "roaming": self.roaming, "follow_cursor": self.follow_cursor},
-                                   ensure_ascii=False, indent=2), encoding="utf-8")
+        DATA.write_json('settings.json',{"x": self.x(), "y": self.y(), "scale": self.scale,
+                                    "roaming": self.roaming, "follow_cursor": self.follow_cursor})
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--smoke-output", type=Path, help="Capture the large opening frame")
-    parser.add_argument("--smoke-final-output", type=Path, help="Capture the pet after the opening")
+    parser.add_argument('--self-check',action='store_true',help='Check startup and save a pet-only image inside the data folder')
     args = parser.parse_args()
     app = QApplication(sys.argv[:1])
     app.setApplicationName("澜澜桌宠")
     app.setQuitOnLastWindowClosed(False)
+    try:DATA.ensure(create=True)
+    except (OSError,ValueError):
+        from PySide6.QtWidgets import QMessageBox
+        QMessageBox.critical(None,'数据目录需要检查','请将程序放在可写的普通文件夹中。“数据”子文件夹应使用实际目录，请检查链接、目录联接或文件权限。')
+        return 1
     lock = None
-    smoke_path = args.smoke_output or args.smoke_final_output
+    smoke_path = DATA.path('startup-check.png') if args.self_check else None
     if smoke_path is None:
-        path = config_path().parent
-        path.mkdir(parents=True, exist_ok=True)
-        lock = QLockFile(str(path / "instance.lock"))
+        DATA.ensure(create=True)
+        lock = QLockFile(str(DATA.path('instance.lock')))
         lock.setStaleLockTime(0)
         if not lock.tryLock(100):
             return 0
@@ -486,17 +486,12 @@ def main() -> int:
     window.state="idle"
     window.render()
     window.show()
-    if args.smoke_output:
-        def capture_intro():
-            args.smoke_output.parent.mkdir(parents=True, exist_ok=True)
-            window.grab().save(str(args.smoke_output))
-            if not args.smoke_final_output:
-                QApplication.quit()
-        QTimer.singleShot(500, capture_intro)
-    if args.smoke_final_output:
+    if args.self_check:
         def capture_final():
-            args.smoke_final_output.parent.mkdir(parents=True, exist_ok=True)
-            window.grab().save(str(args.smoke_final_output))
+            from PySide6.QtCore import QBuffer,QIODevice
+            buffer=QBuffer();buffer.open(QIODevice.OpenModeFlag.WriteOnly)
+            window.grab().save(buffer,'PNG')
+            DATA.write_bytes('startup-check.png',bytes(buffer.data()))
             QApplication.quit()
         QTimer.singleShot(1000, capture_final)
     return app.exec()

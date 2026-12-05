@@ -1,3 +1,4 @@
+from storage import DATA
 """Allowlisted desktop companion tools and a compact control center."""
 import ctypes
 from ctypes import wintypes
@@ -74,8 +75,8 @@ def install(base):
             super().save_config()
             if self.smoke_output is None:
                 from lanlan_desktop import config_path
-                path=config_path();data=json.loads(path.read_text(encoding='utf-8'));data['companion_name']=self.companion_name
-                path.write_text(json.dumps(data,ensure_ascii=False,indent=2),encoding='utf-8')
+                path=config_path();data=DATA.read_json('settings.json');data['companion_name']=self.companion_name
+                DATA.write_json('settings.json',data)
         def make_menu(self):
             # Keep inherited option actions alive for the mode manager, behind the center.
             self.advanced_menu=super().make_menu()
