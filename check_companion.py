@@ -10,14 +10,14 @@ w=m.PetWindow(m.resource_path('spritesheet.png'),smoke_output=Path('unused'))
 w.timer.stop();w.ambient_timer.stop();w.media.stop.set()
 w.media=SimpleNamespace(playing=False,available=True,error='',browser=False)
 w.preferences['fullscreen']=False;w.pending=None;w.state='idle';w.show()
-normal=(w.scale,w.windowOpacity());w.last_tip=0
+normal=(w.scale,w.windowOpacity());w.last_tip=time.monotonic()-1000
 with patch('context_modes.foreground_executable',return_value='c:/steam/steamapps/common/example/game.exe'):
     w.update_context()
     assert w.observed_game and not w.game_active and w.context_state is None
     assert (w.scale,w.windowOpacity())==normal
     assert '游戏' in w.bubble.text()
 with patch('context_modes.foreground_executable',return_value='c:/windows/notepad.exe'):
-    w.update_context();w.last_tip=0;w.activity_pending=None
+    w.update_context();w.last_tip=time.monotonic()-1000;w.activity_pending=None
     w.media.playing=True;w.update_context()
     assert w.observed_music and w.state=='idle' and w.context_state is None
     assert '音乐' in w.bubble.text()
@@ -33,3 +33,4 @@ shot=w.chat_window.grab();shot.save('../圆润陪伴聊天预览.png')
 assert shot.toImage().pixelColor(0,0).alpha()==0
 print('PASS companion reactions, no auto dim/scale/mode changes, quiet priority, high-DPI sprite, transparent rounded window')
 w.close();w.chat_window.hide();w.cloud_widget.close();w.bubble.close()
+
