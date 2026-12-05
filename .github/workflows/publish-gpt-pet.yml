@@ -1,10 +1,15 @@
-name: Publish GPT卓宠 ZIP
+name: Publish GPT桌宠 4.0
 
 on:
   push:
     branches: [main]
     paths:
       - .github/workflows/publish-gpt-pet.yml
+      - '**.py'
+      - '**.spec'
+      - 'requirements.txt'
+      - 'assets/**'
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -16,25 +21,38 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
-      - name: Build GPT卓宠
+          python-version: '3.14'
+      - name: Check memory and model permissions
+        run: |
+          python -m pip install -r requirements.txt
+          python check_memory_security.py
+      - name: Check companion behavior
+        run: python check_companion.py
+      - name: Build GPT桌宠
         shell: pwsh
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt pyinstaller
+          python -m pip install -r requirements.txt pyinstaller==6.22.3
           python -m PyInstaller --noconfirm --clean desktop_pet.spec
       - name: Package shareable ZIP
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Path 'bundle/GPT卓宠' -Force | Out-Null
-          Copy-Item -LiteralPath 'dist/GPT卓宠.exe' -Destination 'bundle/GPT卓宠/GPT卓宠.exe'
-          Copy-Item -LiteralPath '使用说明.txt' -Destination 'bundle/GPT卓宠/使用说明.txt'
-          Copy-Item -LiteralPath '预览.gif' -Destination 'bundle/GPT卓宠/预览.gif'
-          Compress-Archive -LiteralPath 'bundle/GPT卓宠' -DestinationPath 'dist/GPT-zhuochong-share.zip' -Force
+          New-Item -ItemType Directory -Path 'bundle/GPT桌宠' -Force | Out-Null
+          Copy-Item -LiteralPath 'dist/GPT桌宠.exe' -Destination 'bundle/GPT桌宠/GPT桌宠.exe'
+          Copy-Item -LiteralPath '使用说明.txt' -Destination 'bundle/GPT桌宠/使用说明.txt'
+          Copy-Item -LiteralPath 'SECURITY.md' -Destination 'bundle/GPT桌宠/SECURITY.md'
+          Copy-Item -LiteralPath 'README.md' -Destination 'bundle/GPT桌宠/README.md'
+          Get-FileHash -LiteralPath 'bundle/GPT桌宠/GPT桌宠.exe' | ForEach-Object { $_.Hash + '  GPT桌宠.exe' } | Set-Content -Encoding utf8 'bundle/GPT桌宠/SHA256.txt'
+          Compress-Archive -LiteralPath 'bundle/GPT桌宠' -DestinationPath 'dist/GPT-zhuochong-share.zip' -Force
       - name: Publish release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release create v1.2.0 'dist/GPT-zhuochong-share.zip' --target $env:GITHUB_SHA --title 'GPT卓宠 v1.2.0' --notes '按时间段自动轮换待机动作；站立更安静；坐下时增加软椅背景。下载分享压缩包，解压后运行 GPT卓宠.exe。'
+          gh release view v4.0.0 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload v4.0.0 'dist/GPT-zhuochong-share.zip' --clobber
+          } else {
+            gh release create v4.0.0 'dist/GPT-zhuochong-share.zip' --target $env:GITHUB_SHA --title 'GPT桌宠 4.0 · 记忆陪伴版' --notes '可管理的本机加密记忆、自定义名字、圆润聊天框；直接人形启动；模型只返回文字。填写自己的DeepSeek API即可聊天。'
+          }

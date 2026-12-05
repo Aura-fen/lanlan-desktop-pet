@@ -1,0 +1,407 @@
+"""Daily-life features for the standalone Lanlan desktop companion."""
+import ctypes
+import json
+import math
+import os
+import random
+import subprocess
+import sys
+import time
+from datetime import datetime, timedelta
+from pathlib import Path
+
+from PySide6.QtCore import QPoint, QTimer, Qt
+from PySide6.QtGui import QPainter, QPixmap, QColor, QPen, QFont, QFontDatabase
+from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog,
+    QDialogButtonBox, QFormLayout, QLabel, QMenu, QSlider, QSpinBox, QVBoxLayout)
+
+VERSION = '4.0.0 记忆陪伴版'
+DEFAULTS = dict(wake=7, study=9, lunch=12, afternoon=14, evening=18, bedtime=23,
+                weekend=True, late=False, bubbles=True, cloud=True, micro=True,
+                fullscreen=True, opacity=100, frequency=3, startup=False, proactive=True, rest_minutes=40)
+
+
+def install(base):
+    class LifePet(base):
+        def __init__(self, *args, **kwargs):
+            # Base constructor calls overridable render/menu methods.
+            self.life_ready = False
+            self.preferences = dict(DEFAULTS)
+            self.positions = {}
+            self.pending = None
+            self.quiet_until = 0
+            self.focus_until = 0
+            self.full_hidden = False
+            self.last_period = None
+            super().__init__(*args, **kwargs)
+            font_path = Path(os.environ.get('WINDIR', 'C:/Windows'))/'Fonts/msyh.ttc'
+            font_id = QFontDatabase.addApplicationFont(str(font_path))
+            families = QFontDatabase.applicationFontFamilies(font_id)
+            if families:
+                QApplication.instance().setFont(QFont(families[0], 10))
+            self.preferences.update(self.config.get('life', {}))
+            self.positions = self.config.get('positions', {})
+            self.bubble = QLabel('', None, Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint)
+            self.bubble.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+            self.bubble.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+            self.bubble.setStyleSheet('QLabel {background:#f2eafa;color:#59466a;border:1px solid #c6afd8;border-radius:10px;padding:9px;font-size:13px;}')
+            self.cloud_widget = QLabel(None, Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint)
+            self.cloud_widget.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+            self.cloud_widget.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+            self.cloud_widget.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+            self.cloud_pixmap = QPixmap(str(self.asset('cloud_companion.png')))
+            self.bubble_until = 0
+            self.cloud_until = 0
+            self.next_cloud = time.monotonic() + 45
+            self.next_micro = time.monotonic() + 25
+            self.micro_until = 0
+            self.blink_until = 0
+            self.next_blink = time.monotonic() + 5
+            self.last_probe = 0
+            self.life_ready = True
+            self.setWindowTitle('澜澜生活版 · ' + VERSION)
+            self.setWindowOpacity(self.preferences['opacity'] / 100)
+            self.ambient_timer = QTimer(self)
+            self.ambient_timer.setInterval(100)
+            self.ambient_timer.timeout.connect(self.ambient)
+            self.ambient_timer.start()
+            QTimer.singleShot(1200, lambda: self.startup_greeting() if hasattr(self,'startup_greeting') else self.say('我回来啦，今天也一起慢慢来。'))
+
+        @staticmethod
+        def asset(name):
+            return Path(getattr(sys, '_MEIPASS', Path(__file__).parent)) / 'assets' / name
+
+        def posture(self, state=None):
+            return 'lying' if (state or self.state) in ('sit', 'sleep', 'music') else 'standing'
+
+        def remember_position(self):
+            self.positions[self.posture()] = [self.x(), self.y()]
+
+        def restore_position(self):
+            point = self.positions.get(self.posture())
+            if point:
+                self.move(self.clamp_position(QPoint(*point)))
+            else:
+                self.move(self.clamp_position(self.pos()))
+
+        def say(self, message, seconds=6):
+            if not self.life_ready or not self.preferences['bubbles'] or self.full_hidden:
+                return
+            self.bubble.setText(message)
+            self.bubble.adjustSize()
+            self.bubble_until = time.monotonic() + seconds
+            self.bubble.show()
+
+        def make_menu(self):
+            menu = super().make_menu()
+            menu.insertAction(menu.actions()[0], menu.addAction('设置与作息…', self.settings))
+            focus = menu.addMenu('专注陪伴')
+            for minutes in (25, 50):
+                focus.addAction(f'专注 {minutes} 分钟', lambda checked=False, m=minutes: self.focus(m))
+            focus.addAction('结束专注', self.end_focus)
+            quiet = menu.addMenu('临时安静')
+            for minutes in (30, 60):
+                quiet.addAction(f'安静 {minutes} 分钟', lambda checked=False, m=minutes: self.quiet(m))
+            quiet.addAction('安静到手动恢复', lambda: self.quiet(None))
+            quiet.addAction('恢复日常作息', self.resume_life)
+            menu.addAction('版本 ' + VERSION).setEnabled(False)
+            return menu
+
+
+        def focus(self, minutes):
+            self.quiet_until = 0
+            self.focus_until = time.monotonic() + minutes * 60
+            self.start_action('working', duration=minutes * 60)
+            self.say(f'陪你专注 {minutes} 分钟。')
+
+        def end_focus(self):
+            self.focus_until = 0
+            self.finish_action()
+
+        def quiet(self, minutes):
+            self.focus_until = 0
+            self.quiet_until = time.monotonic() + minutes * 60 if minutes else float('inf')
+            self.start_action('sit', duration=365*86400)
+            self.say('我安静躺一会儿。')
+
+        def resume_life(self):
+            self.quiet_until = self.focus_until = 0
+            self.pending = None
+            self.finish_action()
+            self.next_auto_at = time.monotonic() + 3
+
+        def start_action(self, name, *, duration=None, manual=False):
+            if not self.life_ready:
+                return super().start_action(name, duration=duration, manual=manual)
+            if manual:
+                self.focus_until = self.quiet_until = 0
+            self.remember_position()
+            now = time.monotonic()
+            old_state = self.state
+            # A brief stretch before lying down or after waking, then a soft blend.
+            if self.pending is None and ((name in ('sit','sleep','music') and self.posture() == 'standing') or (old_state == 'sleep' and name not in ('sleep','goodbye'))):
+                self.pending = (name, duration, manual, now + 1.4)
+                self.transition_from = self.display_pixmap.copy()
+                self.transition_at = now
+                super().start_action('stretch')
+                return
+            self.pending = None
+            self.transition_from = self.display_pixmap.copy()
+            self.transition_at = now
+            super().start_action(name, duration=duration, manual=manual)
+            self.restore_position()
+
+        def tick(self):
+            if self.life_ready:
+                now = time.monotonic()
+                if self.pending:
+                    name, duration, manual, deadline = self.pending
+                    if now < deadline:
+                        self.render()
+                        return
+                    self.transition_from = self.display_pixmap.copy()
+                    self.transition_at = now
+                    self.pending = None
+                    super().start_action(name, duration=duration, manual=manual)
+                    self.restore_position()
+                if self.focus_until and now >= self.focus_until:
+                    self.focus_until = 0
+                    self.finish_action()
+                    self.say('这一段完成啦，起来喝点水吧。', 10)
+                    if self.preferences['bubbles']:
+                        self.tray.showMessage('专注完成', '澜澜：歇一会儿，喝点水吧。')
+                if self.quiet_until:
+                    if now < self.quiet_until:
+                        self.render()
+                        return
+                    self.quiet_until = 0
+                    self.finish_action()
+            super().tick()
+
+        def finish_action(self):
+            if self.life_ready and self.pending:
+                return
+            waking = self.life_ready and self.state == 'sleep'
+            super().finish_action()
+            if self.life_ready:
+                self.next_auto_at = time.monotonic() + random.uniform(60,120)
+                self.restore_position()
+                if waking:
+                    self.start_action('stretch')
+                    self.say('睡醒啦，伸个懒腰。')
+
+        def period(self, local):
+            p = self.preferences
+            wake = max(p['wake'], 9) if p['weekend'] and local.weekday() >= 5 else p['wake']
+            bed = min(23, p['bedtime'] + 1) if p['late'] else p['bedtime']
+            hour = local.hour + local.minute / 60
+            if hour < wake or hour >= bed:
+                return 'night'
+            if hour < p['study']: return 'morning'
+            if hour < p['lunch']: return 'study'
+            if hour < p['afternoon']: return 'noon'
+            if hour < p['evening']: return 'study'
+            return 'evening'
+
+        def auto_action(self):
+            local = datetime.now()
+            period = self.period(local)
+            if self.last_period != period:
+                self.routine_index = 0
+                self.last_period = period
+            if period == 'night':
+                wake = max(self.preferences['wake'], 9) if self.preferences['weekend'] and local.weekday() >= 5 else self.preferences['wake']
+                target = local.replace(hour=wake, minute=0, second=0, microsecond=0)
+                if target <= local: target += timedelta(days=1)
+                self.start_action('sleep', duration=(target-local).total_seconds())
+                return
+            plans = {'morning': [('sit',480),('music',720),('working',1200)],
+                     'study': [('working',2100),('sit',300),('music',600)],
+                     'noon': [('sit',600),('music',900),('sleep',1500)],
+                     'evening': [('music',1200),('fish',900),('sit',600)]}
+            plan = plans[period]
+            name, duration = plan[self.routine_index % len(plan)]
+            self.routine_index += 1
+            # Stop long actions when the configured day period changes.
+            for minutes in range(1, int(duration/60)+2):
+                if self.period(local + timedelta(minutes=minutes)) != period:
+                    duration = min(duration, minutes*60)
+                    break
+            self.start_action(name, duration=duration)
+
+        def render(self):
+            if not self.life_ready:
+                return super().render()
+            now = time.monotonic()
+            original = self.state
+            if now < self.blink_until and original in ('sit','music'):
+                self.state = 'sleep'
+            super().render()
+            self.state = original
+            frame = self.display_pixmap.copy()
+            if self.preferences['micro'] and now < self.micro_until and original in ('sit','music'):
+                result = QPixmap(frame.size())
+                result.setDevicePixelRatio(frame.devicePixelRatioF())
+                result.fill(Qt.GlobalColor.transparent)
+                painter = QPainter(result)
+                # Keep head still; gently sway the lower right tail/feet region.
+                boundary = round(frame.width()*.64)
+                painter.drawPixmap(0,0,frame.copy(0,0,boundary,frame.height()))
+                painter.drawPixmap(round(boundary/frame.devicePixelRatioF()),round(math.sin(now*math.tau/6)*self.scale), frame.copy(boundary,0,frame.width()-boundary,frame.height()))
+                painter.end()
+                frame = result
+            if hasattr(self,'transition_from'):
+                alpha = min(1, (now-self.transition_at)/.8)
+                if alpha < 1:
+                    result = QPixmap(frame.size())
+                    result.setDevicePixelRatio(frame.devicePixelRatioF())
+                    result.fill(Qt.GlobalColor.transparent)
+                    painter = QPainter(result)
+                    painter.setOpacity(1-alpha)
+                    painter.drawPixmap(0,0,self.transition_from)
+                    painter.setOpacity(alpha)
+                    painter.drawPixmap(0,0,frame)
+                    painter.end()
+                    frame = result
+            self.display_pixmap = frame
+            mask=frame.scaled(self.size());mask.setDevicePixelRatio(1)
+            self.setMask(mask.mask())
+            self.update()
+
+        def is_fullscreen(self):
+            if sys.platform != 'win32': return False
+            from ctypes import wintypes
+            user = ctypes.windll.user32
+            user.GetForegroundWindow.restype = wintypes.HWND
+            user.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+            user.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+            user.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+            handle = user.GetForegroundWindow()
+            pid = wintypes.DWORD()
+            user.GetWindowThreadProcessId(handle, ctypes.byref(pid))
+            if pid.value == os.getpid(): return False
+            name = ctypes.create_unicode_buffer(256)
+            user.GetClassNameW(handle, name, 256)
+            if name.value in ('Progman','WorkerW','Shell_TrayWnd'): return False
+            rect = wintypes.RECT()
+            if not user.GetWindowRect(handle, ctypes.byref(rect)): return False
+            class MonitorInfo(ctypes.Structure):
+                _fields_ = [('cbSize', wintypes.DWORD), ('monitor', wintypes.RECT), ('work', wintypes.RECT), ('flags', wintypes.DWORD)]
+            user.MonitorFromWindow.argtypes = [wintypes.HWND, wintypes.DWORD]
+            user.MonitorFromWindow.restype = ctypes.c_void_p
+            user.GetMonitorInfoW.argtypes = [ctypes.c_void_p, ctypes.POINTER(MonitorInfo)]
+            info = MonitorInfo(); info.cbSize = ctypes.sizeof(info)
+            if not user.GetMonitorInfoW(user.MonitorFromWindow(handle,2), ctypes.byref(info)): return False
+            area = info.monitor
+            return all(abs(a-b)<=2 for a,b in ((rect.left,area.left),(rect.top,area.top),(rect.right,area.right),(rect.bottom,area.bottom)))
+
+        def ambient(self):
+            if self.closing or not self.life_ready: return
+            if getattr(self,'replay_active',False): return
+            now = time.monotonic()
+            if now-self.last_probe >= 1:
+                self.last_probe = now
+                hidden = self.preferences['fullscreen'] and self.is_fullscreen()
+                if hidden != self.full_hidden:
+                    self.full_hidden = hidden
+                    if hidden:
+                        self.hide(); self.bubble.hide(); self.cloud_widget.hide()
+                    else:
+                        self.show(); self.restore_position()
+            if now >= self.next_blink:
+                self.blink_until = now+.18
+                self.next_blink = now+random.uniform(6,12)
+            if now >= self.next_micro:
+                self.micro_until = now+6
+                self.next_micro = now + self.preferences['frequency']*60 + random.uniform(0,30)
+            if self.preferences['cloud'] and now >= self.next_cloud:
+                self.cloud_until = now+12
+                self.next_cloud = now+random.uniform(120,240)
+            if self.full_hidden or not self.isVisible():
+                self.cloud_widget.hide(); self.bubble.hide()
+                return
+            if self.preferences['cloud'] and now < self.cloud_until and self.state != 'sleep':
+                size = max(24,round(38*self.scale))
+                self.cloud_widget.setPixmap(self.cloud_pixmap.scaled(size,size,Qt.AspectRatioMode.KeepAspectRatio,Qt.TransformationMode.SmoothTransformation))
+                self.cloud_widget.adjustSize()
+                area = self.current_area()
+                x = self.x()+self.width()//2+round(math.sin(now/2)*28*self.scale)
+                y = self.y()+round(35*self.scale)+round(math.sin(now)*4)
+                self.cloud_widget.move(max(area.left(),min(x,area.right()-size)),max(area.top(),y))
+                self.cloud_widget.show()
+            else: self.cloud_widget.hide()
+            if now >= self.bubble_until or not self.preferences['bubbles']: self.bubble.hide()
+            elif self.bubble.isVisible():
+                area = self.current_area()
+                anchor=self.head_anchor() if hasattr(self,'head_anchor') else self.pos()
+                self.bubble.move(max(area.left(),min(anchor.x()-self.bubble.width()//2,area.right()-self.bubble.width())),max(area.top(),anchor.y()-self.bubble.height()-5))
+
+        def mouseReleaseEvent(self, event):
+            super().mouseReleaseEvent(event)
+            self.remember_position()
+            self.save_config()
+
+        def save_config(self):
+            if self.smoke_output is not None: return
+            super().save_config()
+            if self.life_ready:
+                from lanlan_desktop import config_path
+                path = config_path()
+                data = json.loads(path.read_text(encoding='utf-8'))
+                data.update(life=self.preferences, positions=self.positions)
+                path.write_text(json.dumps(data,ensure_ascii=False,indent=2),encoding='utf-8')
+
+
+        def settings(self):
+            dialog = QDialog(self)
+            dialog.setFont(QFont('Microsoft YaHei', 10))
+            dialog.setWindowTitle('澜澜 · 设置与作息 · ' + VERSION)
+            layout = QFormLayout(dialog)
+            layout.addRow(QLabel('作息使用电脑本地时间；所有动作可通过右键菜单随时调整。'))
+            fields = {}
+            for key,label in [('wake','起床'),('study','上午学习'),('lunch','午休'),('afternoon','下午学习'),('evening','晚间休息'),('bedtime','睡觉')]:
+                spin = QSpinBox(); spin.setRange(0,23); spin.setSuffix(' 点'); spin.setValue(self.preferences[key])
+                layout.addRow(label,spin); fields[key]=spin
+            for key,label in [('weekend','周末晚起（最早9点）'),('late','晚睡模式（延后1小时）'),('bubbles','简短气泡提醒'),('proactive','开机问候、作息与休息提醒'),('micro','侧躺眨眼与轻摆尾巴'),('cloud','小云偶尔独立飘动'),('fullscreen','全屏时自动隐藏'),('startup','登录 Windows 后启动生活版')]:
+                box = QCheckBox(); box.setChecked(self.preferences[key]); layout.addRow(label,box); fields[key]=box
+            opacity = QSpinBox(); opacity.setRange(30,100); opacity.setSuffix('%'); opacity.setValue(self.preferences['opacity']); layout.addRow('透明度',opacity)
+            frequency = QSpinBox(); frequency.setRange(1,30); frequency.setSuffix(' 分钟'); frequency.setValue(self.preferences['frequency']); layout.addRow('小动作间隔',frequency)
+            rest = QSpinBox();rest.setRange(20,120);rest.setSuffix(' 分钟');rest.setValue(self.preferences['rest_minutes']);layout.addRow('累计学习后提醒休息',rest)
+            scale = QComboBox(); scale.addItems(['75%','100%','125%','150%']); scale.setCurrentIndex((.75,1,1.25,1.5).index(self.scale)); layout.addRow('角色大小',scale)
+            error = QLabel(''); error.setStyleSheet('color:#b44'); layout.addRow(error)
+            buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
+            def accept():
+                hours = [fields[k].value() for k in ('wake','study','lunch','afternoon','evening','bedtime')]
+                if hours != sorted(set(hours)):
+                    error.setText('请按起床、学习、午休、下午、晚间、睡觉的顺序设置时间。'); return
+                try:
+                    new_startup = fields['startup'].isChecked()
+                    if new_startup != self.preferences['startup']: self.set_startup(new_startup)
+                except Exception as exc:
+                    error.setText('开机启动设置失败：'+str(exc)); return
+                for key,widget in fields.items(): self.preferences[key] = widget.isChecked() if isinstance(widget,QCheckBox) else widget.value()
+                self.preferences.update(opacity=opacity.value(),frequency=frequency.value(),rest_minutes=rest.value())
+                self.setWindowOpacity(opacity.value()/100)
+                self.set_scale((.75,1,1.25,1.5)[scale.currentIndex()])
+                self.next_micro = time.monotonic()+frequency.value()*60
+                self.save_config(); dialog.accept()
+            buttons.accepted.connect(accept); buttons.rejected.connect(dialog.reject); layout.addRow(buttons)
+            dialog.exec()
+
+        def set_startup(self, enabled):
+            startup = Path(os.environ['APPDATA'])/'Microsoft/Windows/Start Menu/Programs/Startup/GPT桌宠.lnk'
+            if enabled:
+                target = Path(sys.executable) if getattr(sys,'frozen',False) else Path(__file__).with_name('lanlan_desktop.py')
+                # Literal PowerShell strings keep paths safe, including apostrophes.
+                quote = lambda value: "'"+str(value).replace("'","''")+"'"
+                script = '$s=(New-Object -ComObject WScript.Shell).CreateShortcut('+quote(startup)+');$s.TargetPath='+quote(target)+';$s.WorkingDirectory='+quote(target.parent)+';$s.Save()'
+                subprocess.run(['powershell','-NoProfile','-NonInteractive','-Command',script],check=True,creationflags=0x08000000)
+            elif startup.exists(): startup.unlink()
+
+        def begin_goodbye(self):
+            self.pending = None
+            if self.life_ready:
+                self.cloud_widget.hide(); self.bubble.hide()
+            super().begin_goodbye()
+
+    return LifePet

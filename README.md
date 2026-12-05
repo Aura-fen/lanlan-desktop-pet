@@ -1,45 +1,40 @@
-# GPT卓宠 · 徽记汇聚版
+# GPT桌宠 · 记忆陪伴版 4.0
 
-Windows 桌面宠物。启动后，虚线逐步绘出赛博徽记，徽记散成光点并汇聚成 Q 版角色，最后缩至桌面右下角。日常动作按时间段自动轮换：早晨挥手和伸懒腰，工作时段干活和复查，午间听音乐，晚间摸鱼与散步，夜间睡觉。退出时会挥手告别。
+一只淡紫色的桌面陪伴精灵。点击她就能聊天，名字由你决定。启动直接显示人形，日常按时间学习、侧躺、听歌、休息，陪你慢慢过一天。
 
-![开场预览](预览.gif)
+## 使用
 
-## 直接运行
+从 [Releases](https://github.com/Aura-fen/lanlan-desktop-pet/releases/latest) 下载 `GPT-zhuochong-share.zip`，解压后双击 `GPT桌宠.exe`。
 
-下载最新 Release 中的分享压缩包，解压后双击 `GPT卓宠.exe`。首次启动会播放约 6 秒的开场动画。点击任务栏通知区域的图标，或右键桌宠，可打开动作菜单。
+右键打开“管家设置”：日常页修改名字、作息和开机启动；连接页填写自己的 **DeepSeek API 密钥**，模型可选 `deepseek-flash` 或 `deepseek-v4-pro`。首次使用默认关闭开机启动，按自己的习惯开启。
 
-在菜单中选择 **修改名字…**，输入喜欢的名字。名字、位置、大小和行为选项保存在当前用户的 `%LOCALAPPDATA%\IconGatherDesktopPet\settings.json`。也可以从命令行传入名字：
+点击角色展开聊天，Enter发送，Shift+Enter换行。“••• → 我们的小记忆”可以查看偏好、添加或删除一条记忆、查看最近聊天、暂停保存、全部清空。“重新聊起”新开一段聊天，已记住的偏好继续保留。
+
+她会从你直接说的“我喜欢……”“叫我……”“我在研究……”中记住小事，也可以发“记住：我喜欢安静的钢琴曲”。已保存的偏好会随聊天提供给API，让交流逐渐熟悉。保留最近20段聊天，每段最近20条；重启后恢复最近一段。清空同时取消当前回复。
+
+玩游戏、听音乐时偶尔搭句话，用电脑久了轻声提醒休息。活动提示共享15分钟间隔，专注或安静期间暂停。可直接说“安静半小时”“陪我专注25分钟”“看看电脑状态”“回到右下角”。
+
+## 数据和权限
+
+API密钥、记忆用当前Windows账户的DPAPI加密，保存于 `%LOCALAPPDATA%\GPTCompanionPet`。发行包为空白配置，每位使用者填写自己的密钥。聊天时，当前对话、已保存偏好与概括的游戏/音乐状态通过HTTPS发给DeepSeek；日常提醒在本机运行。
+
+模型只返回文字，工具执行接口已移除。文件读写、目录浏览、程序启动、终端命令均未向模型开放；记忆与设置由固定的本机代码管理。检查记录及剩余风险见 [SECURITY.md](SECURITY.md)。
+
+## 源码运行与打包
+
+Windows 10/11，Python 3.14：
 
 ```powershell
-.\GPT卓宠.exe --name "我的桌面精灵"
-```
-
-想在登录 Windows 桌面后自动播放开场，可按 `Win + R`，输入 `shell:startup`，在打开的文件夹中添加 EXE 的快捷方式。
-
-## 从源码运行
-
-需要 Python 3.11 以上和 Windows 10/11。
-
-```powershell
-py -m venv .venv
+py -3.14 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe desktop_pet.py
 ```
 
-打包 EXE：
-
 ```powershell
-.\.venv\Scripts\python.exe -m pip install pyinstaller
-.\.venv\Scripts\pyinstaller.exe --noconfirm --clean desktop_pet.spec
+.\.venv\Scripts\python.exe check_memory_security.py
+.\.venv\Scripts\python.exe check_companion.py
+.\.venv\Scripts\python.exe -m pip install pyinstaller==6.22.3
+.\.venv\Scripts\python.exe -m PyInstaller --noconfirm desktop_pet.spec
 ```
 
-输出位于 `dist`。`make_preview.py` 用同一套 Qt 动画渲染无声 MP4 和 GIF，运行它还需安装 `pillow numpy imageio imageio-ffmpeg`。
-
-## 发布素材
-
-- `演示视频_无声.mp4`：16:9，无配音，可用于视频平台展示。
-- `预览.gif`：适合 GitHub README。
-- `assets/`：徽记、人形和待机动作素材。
-
-开场动画由 `intro.py` 控制，日常动作与菜单由 `desktop_pet.py` 控制。此版本使用独立配置目录，可以和龙形飞行版分别运行。
-
+主程序：`lanlan_desktop.py`；聊天：`pet_chat.py`；加密记忆：`companion_memory.py`；界面：`friend_ui.py`、`preferences_ui.py`。素材位于 `assets/`，延续原项目角色。

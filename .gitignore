@@ -5,3 +5,16 @@ dist/
 __pycache__/
 *.pyc
 smoke_*.png
+*.dpapi
+*.tmp
+.env
+.env.*
+settings.json
+deepseek-settings.json
+instance.lock
+*.zip
+*.exe
+*.pkg
+*.log
+发布待替换/
+构建缓存/
