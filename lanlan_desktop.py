@@ -483,9 +483,9 @@ def main() -> int:
             return 0
     window = PetWindow(resource_path("spritesheet.png"), smoke_output=smoke_path)
     app.aboutToQuit.connect(window.save_config)
-    window.state="idle"
-    window.render()
-    window.show()
+    from construction_intro import ConstructionOpening
+    window.opening_overlay=ConstructionOpening(window)
+    window.opening_overlay.show()
     if args.self_check:
         def capture_final():
             from PySide6.QtCore import QBuffer,QIODevice
@@ -493,7 +493,7 @@ def main() -> int:
             window.grab().save(buffer,'PNG')
             DATA.write_bytes('startup-check.png',bytes(buffer.data()))
             QApplication.quit()
-        QTimer.singleShot(1000, capture_final)
+        QTimer.singleShot(round((ConstructionOpening.DURATION+.25)*1000), capture_final)
     return app.exec()
 
 

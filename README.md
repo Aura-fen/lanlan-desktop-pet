@@ -1,8 +1,12 @@
-# GPT桌宠 · 记忆陪伴版 4.0.1
+# GPT桌宠 · 记忆陪伴版 4.1.0
 
-一只淡紫色的桌面陪伴精灵。点击她就能聊天，名字由你决定。启动直接显示人形，日常按时间学习、侧躺、听歌、休息，陪你慢慢过一天。
+一只淡紫色的桌面陪伴精灵。点击她就能聊天，名字由你决定。启动以虚线构筑标记，再平滑汇聚成人形并缩回桌面位置，日常按时间学习、侧躺、听歌、休息，陪你慢慢过一天。
 
 ## 使用
+
+![虚线标记汇聚开场](预览.gif)
+
+4.1开场约7.8秒：虚线按顺序点亮标记，标记与759个粒子的连续成形重叠衔接，澜澜完整显现，最后以缓入缓出的曲线缩回桌面位置。开场期间点击托盘“找她”可直接进入聊天。日常动作和问候在开场结束后接续。
 
 从 [Releases](https://github.com/Aura-fen/lanlan-desktop-pet/releases/latest) 下载 `GPT-zhuochong-share.zip`，解压后双击 `GPT桌宠.exe`。
 
@@ -40,3 +44,5 @@ py -3.14 -m venv .venv
 ```
 
 主程序：`lanlan_desktop.py`；聊天：`pet_chat.py`；加密记忆：`companion_memory.py`；界面：`friend_ui.py`、`preferences_ui.py`。素材位于 `assets/`，延续原项目角色。
+
+开场在 `construction_intro.py` 中独立绘制，飞行路径、龙形变换和飞行素材已从源码与打包清单移除。动效参考 [Codrops粒子形状过渡](https://tympanus.net/codrops/2013/07/03/interactive-particles-slideshow/) 的形状对应思路，绘制实现与角色素材沿用本项目。

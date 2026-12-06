@@ -207,6 +207,7 @@ def install(base):
             menu.insertAction(menu.actions()[0],action)
             return menu
         def open_chat(self):
+            if getattr(self,'opening_active',False):self.opening_overlay.finish()
             if not hasattr(self,'chat_window'):self.chat_window=ChatWindow(self)
             self.chat_autohidden=False
             self.bubble.hide()
@@ -229,6 +230,7 @@ def install(base):
             else:super().mouseDoubleClickEvent(event)
 
         def startup_greeting(self):
+            if self.closing:return
             hour=datetime.now().hour
             phrase=('早呀，我来陪你啦。' if 6<=hour<11 else
                     '中午好，记得好好吃饭呀。' if 11<=hour<14 else
@@ -240,15 +242,15 @@ def install(base):
 
         def ambient(self):
             super().ambient()
-            if not self.social_ready:return
+            if not self.social_ready or getattr(self,'opening_active',False):return
             now=time.monotonic();delta=min(5,max(0,now-self.social_tick));self.social_tick=now
             if hasattr(self,'chat_window'):
                 if not self.isVisible() and self.chat_window.isVisible():
                     self.chat_window.hide();self.chat_autohidden=True
-                elif self.isVisible() and self.chat_autohidden and not getattr(self,'replay_active',False):
+                elif self.isVisible() and self.chat_autohidden and not getattr(self,'opening_active',False):
                     self.chat_window.show();self.chat_autohidden=False
                 if self.chat_window.isVisible():self.anchor_chat()
-            busy=self.game_active or self.focus_until or self.quiet_until or getattr(self,'replay_active',False)
+            busy=self.game_active or self.focus_until or self.quiet_until or getattr(self,'opening_active',False)
             if self.state=='working' and not busy:self.study_seconds+=delta
             local=datetime.now();period=self.period(local)
             changed=period!=self.social_period;self.social_period=period

@@ -206,7 +206,7 @@ def install(base):
             return '本机仅观察到的陪伴提示：'+('有游戏程序在前台。' if self.observed_game else '当前没有识别到游戏前台。')+('音乐播放器正在播放。' if self.observed_music else '当前未检测到音乐播放。')+'这些只是状态，不包含屏幕内容；自然地聊，不必主动汇报检测结果。'
 
         def ambient(self):
-            if self.context_ready and self.state!='boot' and not getattr(self,'replay_active',False):
+            if self.context_ready and self.state!='boot' and not getattr(self,'opening_active',False):
                 now=time.monotonic()
                 if now>=self.next_context_probe:
                     self.next_context_probe=now+2
