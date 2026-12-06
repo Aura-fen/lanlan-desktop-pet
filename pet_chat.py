@@ -232,7 +232,7 @@ def install(base):
             else:super().mouseDoubleClickEvent(event)
 
         def startup_greeting(self):
-            if self.closing:return
+            if self.closing or getattr(self,'suppress_startup_greeting',False):return
             hour=datetime.now().hour
             phrase=('早呀，我来陪你啦。' if 6<=hour<11 else
                     '中午好，记得好好吃饭呀。' if 11<=hour<14 else

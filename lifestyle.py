@@ -17,7 +17,7 @@ from PySide6.QtGui import QPainter, QPixmap, QColor, QPen, QFont, QFontDatabase
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog,
     QDialogButtonBox, QFormLayout, QLabel, QMenu, QSlider, QSpinBox, QVBoxLayout)
 
-VERSION = '4.2.0 细腻陪伴版'
+VERSION = '4.2.1 细腻陪伴版'
 DEFAULTS = dict(wake=7, study=9, lunch=12, afternoon=14, evening=18, bedtime=23,
                 weekend=True, late=False, bubbles=True, cloud=True, micro=True,
                 fullscreen=True, opacity=100, frequency=3, startup=False, proactive=True, rest_minutes=40)
@@ -43,11 +43,11 @@ def install(base):
                 QApplication.instance().setFont(QFont(families[0], 10))
             self.preferences.update(self.config.get('life', {}))
             self.positions = self.config.get('positions', {})
-            self.bubble = QLabel('', None, Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint)
+            self.bubble = QLabel('', None, Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.WindowTransparentForInput)
             self.bubble.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
             self.bubble.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
             self.bubble.setStyleSheet('QLabel {background:#f2eafa;color:#59466a;border:1px solid #c6afd8;border-radius:10px;padding:9px;font-size:13px;}')
-            self.cloud_widget = QLabel(None, Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint)
+            self.cloud_widget = QLabel(None, Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.WindowTransparentForInput)
             self.cloud_widget.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
             self.cloud_widget.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
             self.cloud_widget.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)

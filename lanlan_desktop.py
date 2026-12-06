@@ -472,6 +472,7 @@ class PetWindow(QWidget):
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument('--self-check',action='store_true',help='Check startup and save a pet-only image inside the data folder')
+    parser.add_argument('--no-opening',action='store_true',help='Start quietly when applying desktop preferences')
     args = parser.parse_args()
     app = QApplication(sys.argv[:1])
     app.setApplicationName("澜澜桌宠")
@@ -492,8 +493,12 @@ def main() -> int:
     window = PetWindow(resource_path("spritesheet.png"), smoke_output=smoke_path)
     app.aboutToQuit.connect(window.save_config)
     from construction_intro import ConstructionOpening
-    window.opening_overlay=ConstructionOpening(window)
-    window.opening_overlay.show()
+    if args.no_opening:
+        window.suppress_startup_greeting=True;window.last_tip=time.monotonic()
+        window.state='idle';window.render();window.show()
+    else:
+        window.opening_overlay=ConstructionOpening(window)
+        window.opening_overlay.show()
     if args.self_check:
         def capture_final():
             from PySide6.QtCore import QBuffer,QIODevice

@@ -36,7 +36,7 @@ def open_preferences(pet,initial=0):
     check(forms[0],'weekend','周末多睡一会儿',pref['weekend'])
     check(forms[0],'late','今晚晚睡一小时',pref['late'])
     check(forms[0],'startup','登录电脑后自动回来',pref['startup'])
-    for key,text,value in (('proactive','偶尔打招呼、关心我',pref['proactive']),('bubbles','显示简短气泡',pref['bubbles']),('game_forced','手动开启鼠标穿透陪伴',pet.game_forced),('auto_game','围绕玩游戏聊两句',pref['auto_game']),('auto_music','围绕听音乐聊两句',pref['auto_music']),('browser_music','也留意浏览器媒体状态',pref['browser_music']),('fullscreen','全屏应用中暂时隐藏',pref['fullscreen'])):
+    for key,text,value in (('proactive','偶尔打招呼、关心我',pref['proactive']),('bubbles','显示简短气泡',pref['bubbles']),('mouse_passthrough','鼠标穿透（可从托盘恢复点击）',pref.get('mouse_passthrough',False)),('auto_game','围绕玩游戏聊两句',pref['auto_game']),('auto_music','围绕听音乐聊两句',pref['auto_music']),('browser_music','也留意浏览器媒体状态',pref['browser_music']),('fullscreen','全屏应用中暂时隐藏',pref['fullscreen'])):
         check(forms[1],key,text,value)
     spin(forms[1],'rest_minutes','学习多久提醒休息',pref['rest_minutes'],20,120,' 分钟')
     game_list=QLineEdit(pref.get('game_list',''));game_list.setPlaceholderText('选填：game.exe；多个用英文分号分开');forms[1].addRow('补充游戏名单',game_list)
@@ -55,7 +55,7 @@ def open_preferences(pet,initial=0):
     key=QLineEdit();key.setEchoMode(QLineEdit.EchoMode.Password);key.setPlaceholderText('已保存，留空即可' if key_path().exists() else '填写你的 API 密钥');forms[3].addRow('API 密钥',key)
     hint=QLabel('密钥由当前 Windows 账户加密保存。发送的聊天、当前对话和已记住的偏好交给 DeepSeek 处理。');hint.setWordWrap(True);hint.setStyleSheet('color:#a093ab;font-size:11px;');forms[3].addRow(hint)
     note=QLabel('');note.setWordWrap(True);note.setStyleSheet('color:#ad657a;font-size:12px;');outer.addWidget(note)
-    footer=QHBoxLayout();footer.addWidget(QLabel('GPT桌宠 4.2 · 细腻陪伴'));footer.addStretch();cancel=QPushButton('取消');save=QPushButton('保存');save.setStyleSheet('background:#bda4d8;color:white;');footer.addWidget(cancel);footer.addWidget(save);outer.addLayout(footer)
+    footer=QHBoxLayout();footer.addWidget(QLabel('GPT桌宠 4.2.1 · 细腻陪伴'));footer.addStretch();cancel=QPushButton('取消');save=QPushButton('保存');save.setStyleSheet('background:#bda4d8;color:white;');footer.addWidget(cancel);footer.addWidget(save);outer.addLayout(footer)
     def accept():
         values={key:(widget.isChecked() if isinstance(widget,QCheckBox) else widget.value()) for key,widget in fields.items()}
         hours=[values[k] for k in ('wake','study','lunch','afternoon','evening','bedtime')]
@@ -67,10 +67,10 @@ def open_preferences(pet,initial=0):
             if values['startup']!=pref['startup']:pet.set_startup(values['startup'])
             if key.text().strip():save_key(key.text())
             DATA.write_json('deepseek-settings.json',{'model':model.currentText().strip()})
-            roaming=values.pop('roaming');gaze=values.pop('follow_cursor');game=values.pop('game_forced')
+            roaming=values.pop('roaming');gaze=values.pop('follow_cursor')
             pref.update(values);pref['game_list']=game_list.text().strip()
             pet.set_roaming(roaming);pet.set_follow_cursor(gaze)
-            pet.game_auto.setChecked(pref['auto_game']);pet.music_auto.setChecked(pref['auto_music']);pet.browser_action.setChecked(pref['browser_music']);pet.game_toggle.setChecked(game)
+            pet.game_auto.setChecked(pref['auto_game']);pet.music_auto.setChecked(pref['auto_music']);pet.browser_action.setChecked(pref['browser_music']);pet.apply_mouse_passthrough(pref['mouse_passthrough'],save=False)
             new_scale=(.75,1,1.25,1.5)[scale.currentIndex()]
             if pet.game_active and pet.normal_game:
                 pet.normal_game=(new_scale,pet.normal_game[1],pref['opacity']/100)

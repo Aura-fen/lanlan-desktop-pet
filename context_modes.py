@@ -89,7 +89,8 @@ def install(base):
             self.observed_game=False;self.observed_music=False;self.activity_pending=None
             self.activity_started=time.monotonic();self.game_since=0;self.game_reminded=0;self.session_reminded=False
             super().__init__(*args,**kwargs)
-            for key,value in dict(auto_game=True,auto_music=True,browser_music=False,game_list='').items():self.preferences.setdefault(key,value)
+            for key,value in dict(auto_game=True,auto_music=True,browser_music=False,game_list='',mouse_passthrough=False).items():self.preferences.setdefault(key,value)
+            self.apply_mouse_passthrough(self.preferences['mouse_passthrough'],save=False)
             self.media=MediaMonitor()
             self.context_ready=True
             self.tray.setToolTip('澜澜 · 游戏与音乐陪伴')
@@ -125,6 +126,16 @@ def install(base):
         def set_forced_game(self,value):
             self.game_forced=value;self.next_context_probe=0
 
+        def apply_mouse_passthrough(self,enabled,save=True):
+            self.preferences['mouse_passthrough']=bool(enabled)
+            visible=self.isVisible() and not getattr(self,'opening_active',False) and not getattr(self,'full_hidden',False)
+            self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating,True)
+            self.setWindowFlag(Qt.WindowType.WindowTransparentForInput,bool(enabled or self.game_active))
+            if hasattr(self,'passthrough_action'):
+                self.passthrough_action.blockSignals(True);self.passthrough_action.setChecked(bool(enabled));self.passthrough_action.blockSignals(False)
+            if visible:self.show()
+            if save:self.save_config()
+
         def edit_games(self):
             text,accepted=QInputDialog.getText(self,'游戏识别名单','填写游戏 exe 文件名，多个用英文分号隔开：',text=self.preferences['game_list'])
             if accepted:self.preferences['game_list']=text;self.save_config()
@@ -137,7 +148,7 @@ def install(base):
                 self.move_home()
                 self.setWindowOpacity(self.preferences.get('opacity',100)/100)
                 self.bubble.hide();self.cloud_widget.hide()
-            self.setWindowFlag(Qt.WindowType.WindowTransparentForInput,active)
+            self.setWindowFlag(Qt.WindowType.WindowTransparentForInput,bool(active or self.preferences.get('mouse_passthrough',False)))
             self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating,True)
             if not active and self.normal_game:
                 scale,point,opacity=self.normal_game
