@@ -44,8 +44,8 @@ def open_preferences(pet,initial=0):
     current_scale=normal[0] if normal else pet.scale
     scale=QComboBox();scale.addItems(['小一点 · 75%','刚刚好 · 100%','大一点 · 125%','再大些 · 150%']);scale.setCurrentIndex((.75,1,1.25,1.5).index(current_scale));forms[2].addRow('澜澜的大小',scale)
     spin(forms[2],'opacity','不透明度',pref['opacity'],30,100,' %')
-    spin(forms[2],'frequency','小动作间隔',pref['frequency'],1,30,' 分钟')
-    check(forms[2],'micro','偶尔眨眼、轻摆尾巴',pref['micro'])
+    spin(forms[2],'frequency','好奇与舒展间隔',pref['frequency'],2,30,' 分钟').setToolTip('较明显的小动作有随机停顿；眨眼另按20—45秒的低频节奏安排。')
+    check(forms[2],'micro','轻眨眼、好奇观察与舒缓小动作',pref['micro'])
     check(forms[2],'cloud','小云偶尔出来玩',pref['cloud'])
     check(forms[2],'roaming','偶尔散步',pet.roaming)
     check(forms[2],'follow_cursor','鼠标靠近时看一眼',pet.follow_cursor)
@@ -55,7 +55,7 @@ def open_preferences(pet,initial=0):
     key=QLineEdit();key.setEchoMode(QLineEdit.EchoMode.Password);key.setPlaceholderText('已保存，留空即可' if key_path().exists() else '填写你的 API 密钥');forms[3].addRow('API 密钥',key)
     hint=QLabel('密钥由当前 Windows 账户加密保存。发送的聊天、当前对话和已记住的偏好交给 DeepSeek 处理。');hint.setWordWrap(True);hint.setStyleSheet('color:#a093ab;font-size:11px;');forms[3].addRow(hint)
     note=QLabel('');note.setWordWrap(True);note.setStyleSheet('color:#ad657a;font-size:12px;');outer.addWidget(note)
-    footer=QHBoxLayout();footer.addWidget(QLabel('GPT桌宠 4.1 · 虚线构筑'));footer.addStretch();cancel=QPushButton('取消');save=QPushButton('保存');save.setStyleSheet('background:#bda4d8;color:white;');footer.addWidget(cancel);footer.addWidget(save);outer.addLayout(footer)
+    footer=QHBoxLayout();footer.addWidget(QLabel('GPT桌宠 4.2 · 细腻陪伴'));footer.addStretch();cancel=QPushButton('取消');save=QPushButton('保存');save.setStyleSheet('background:#bda4d8;color:white;');footer.addWidget(cancel);footer.addWidget(save);outer.addLayout(footer)
     def accept():
         values={key:(widget.isChecked() if isinstance(widget,QCheckBox) else widget.value()) for key,widget in fields.items()}
         hours=[values[k] for k in ('wake','study','lunch','afternoon','evening','bedtime')]
@@ -76,6 +76,7 @@ def open_preferences(pet,initial=0):
                 pet.normal_game=(new_scale,pet.normal_game[1],pref['opacity']/100)
             else:pet.set_scale(new_scale);pet.setWindowOpacity(pref['opacity']/100)
             pet.config['companion_name']=new_name;refresh(pet)
+            pet.micro_director.configure(pref['frequency'],__import__('time').monotonic())
             pet.save_config();pet.next_context_probe=0;dialog.accept()
         except Exception:note.setText('保存时遇到问题，检查一下连接配置或文件夹权限吧。')
     save.clicked.connect(accept);cancel.clicked.connect(dialog.reject);tabs.setCurrentIndex(max(0,min(3,initial)));dialog.exec()

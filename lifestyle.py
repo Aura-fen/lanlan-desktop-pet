@@ -12,11 +12,12 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from PySide6.QtCore import QPoint, QTimer, Qt
+from micro_actions import MicroDirector,SecondaryPainter
 from PySide6.QtGui import QPainter, QPixmap, QColor, QPen, QFont, QFontDatabase
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog,
     QDialogButtonBox, QFormLayout, QLabel, QMenu, QSlider, QSpinBox, QVBoxLayout)
 
-VERSION = '4.1.0 虚线构筑版'
+VERSION = '4.2.0 细腻陪伴版'
 DEFAULTS = dict(wake=7, study=9, lunch=12, afternoon=14, evening=18, bedtime=23,
                 weekend=True, late=False, bubbles=True, cloud=True, micro=True,
                 fullscreen=True, opacity=100, frequency=3, startup=False, proactive=True, rest_minutes=40)
@@ -53,11 +54,10 @@ def install(base):
             self.cloud_pixmap = QPixmap(str(self.asset('cloud_companion.png')))
             self.bubble_until = 0
             self.cloud_until = 0
-            self.next_cloud = time.monotonic() + 45
-            self.next_micro = time.monotonic() + 25
-            self.micro_until = 0
-            self.blink_until = 0
-            self.next_blink = time.monotonic() + 5
+            self.next_cloud = time.monotonic() + random.uniform(300,600)
+            self.micro_director=MicroDirector(time.monotonic(),self.preferences['frequency'])
+            self.secondary_painter=SecondaryPainter()
+            self.micro_timer=QTimer(self);self.micro_timer.setTimerType(Qt.TimerType.PreciseTimer);self.micro_timer.setInterval(33);self.micro_timer.timeout.connect(self.refresh_micro)
             self.last_probe = 0
             self.life_ready = True
             self.setWindowTitle('澜澜生活版 · ' + VERSION)
@@ -235,22 +235,10 @@ def install(base):
                 return super().render()
             now = time.monotonic()
             original = self.state
-            if now < self.blink_until and original in ('sit','music'):
-                self.state = 'sleep'
             super().render()
-            self.state = original
             frame = self.display_pixmap.copy()
-            if self.preferences['micro'] and now < self.micro_until and original in ('sit','music'):
-                result = QPixmap(frame.size())
-                result.setDevicePixelRatio(frame.devicePixelRatioF())
-                result.fill(Qt.GlobalColor.transparent)
-                painter = QPainter(result)
-                # Keep head still; gently sway the lower right tail/feet region.
-                boundary = round(frame.width()*.64)
-                painter.drawPixmap(0,0,frame.copy(0,0,boundary,frame.height()))
-                painter.drawPixmap(round(boundary/frame.devicePixelRatioF()),round(math.sin(now*math.tau/6)*self.scale), frame.copy(boundary,0,frame.width()-boundary,frame.height()))
-                painter.end()
-                frame = result
+            if self.preferences['micro'] and original in ('idle','working','sit','music'):
+                frame=self.secondary_painter.apply(self,frame,original,self.micro_director,now)
             if hasattr(self,'transition_from'):
                 alpha = min(1, (now-self.transition_at)/.8)
                 if alpha < 1:
@@ -268,6 +256,18 @@ def install(base):
             mask=frame.scaled(self.size());mask.setDevicePixelRatio(1)
             self.setMask(mask.mask())
             self.update()
+
+        def refresh_micro(self):
+            self.render()
+            if not self.micro_director.animating(time.monotonic()):self.micro_timer.stop()
+
+        def reset_micro_schedule(self):
+            now=time.monotonic();self.micro_director.next_blink=now+random.uniform(20,45);self.micro_director.configure(self.preferences['frequency'],now)
+
+        def companion_cue(self,kind):
+            now=time.monotonic()
+            blocked=bool(self.quiet_until or self.full_hidden or self.closing or getattr(self,'opening_active',False) or self.dragging or self.pending)
+            if self.micro_director.request(kind,now,self.state,enabled=self.preferences['micro'],blocked=blocked,focused=bool(self.focus_until or getattr(self,'observed_game',False) or getattr(self,'game_active',False))):self.micro_timer.start()
 
         def is_fullscreen(self):
             if sys.platform != 'win32': return False
@@ -309,19 +309,18 @@ def install(base):
                         self.hide(); self.bubble.hide(); self.cloud_widget.hide()
                     else:
                         self.show(); self.restore_position()
-            if now >= self.next_blink:
-                self.blink_until = now+.18
-                self.next_blink = now+random.uniform(6,12)
-            if now >= self.next_micro:
-                self.micro_until = now+6
-                self.next_micro = now + self.preferences['frequency']*60 + random.uniform(0,30)
-            if self.preferences['cloud'] and now >= self.next_cloud:
-                self.cloud_until = now+12
-                self.next_cloud = now+random.uniform(120,240)
+            chat=getattr(self,'chat_window',None)
+            busy=bool(chat and chat.isVisible())
+            blocked=bool(self.quiet_until or self.full_hidden or not self.isVisible() or self.dragging or self.pending or self.menu.isVisible())
+            self.micro_director.poll(now,self.state,enabled=self.preferences['micro'],blocked=blocked,focused=bool(self.focus_until or getattr(self,'observed_game',False) or getattr(self,'game_active',False)),busy=busy,gaze=getattr(self,'gaze_active',False))
+            if self.micro_director.animating(now) and not self.micro_timer.isActive():self.micro_timer.start()
+            if self.preferences['cloud'] and not (blocked or self.focus_until or busy or self.state=='sleep' or getattr(self,'observed_game',False)) and now >= self.next_cloud:
+                self.cloud_until = now+6
+                self.next_cloud = now+random.uniform(600,1200)
             if self.full_hidden or not self.isVisible():
                 self.cloud_widget.hide(); self.bubble.hide()
                 return
-            if self.preferences['cloud'] and now < self.cloud_until and self.state != 'sleep':
+            if self.preferences['cloud'] and now < self.cloud_until and self.state != 'sleep' and not (blocked or self.focus_until or busy or getattr(self,'observed_game',False)):
                 size = max(24,round(38*self.scale))
                 self.cloud_widget.setPixmap(self.cloud_pixmap.scaled(size,size,Qt.AspectRatioMode.KeepAspectRatio,Qt.TransformationMode.SmoothTransformation))
                 self.cloud_widget.adjustSize()
@@ -366,7 +365,7 @@ def install(base):
             for key,label in [('weekend','周末晚起（最早9点）'),('late','晚睡模式（延后1小时）'),('bubbles','简短气泡提醒'),('proactive','开机问候、作息与休息提醒'),('micro','侧躺眨眼与轻摆尾巴'),('cloud','小云偶尔独立飘动'),('fullscreen','全屏时自动隐藏'),('startup','登录 Windows 后启动生活版')]:
                 box = QCheckBox(); box.setChecked(self.preferences[key]); layout.addRow(label,box); fields[key]=box
             opacity = QSpinBox(); opacity.setRange(30,100); opacity.setSuffix('%'); opacity.setValue(self.preferences['opacity']); layout.addRow('透明度',opacity)
-            frequency = QSpinBox(); frequency.setRange(1,30); frequency.setSuffix(' 分钟'); frequency.setValue(self.preferences['frequency']); layout.addRow('小动作间隔',frequency)
+            frequency = QSpinBox(); frequency.setRange(2,30); frequency.setSuffix(' 分钟'); frequency.setValue(self.preferences['frequency']); layout.addRow('小动作间隔',frequency)
             rest = QSpinBox();rest.setRange(20,120);rest.setSuffix(' 分钟');rest.setValue(self.preferences['rest_minutes']);layout.addRow('累计学习后提醒休息',rest)
             scale = QComboBox(); scale.addItems(['75%','100%','125%','150%']); scale.setCurrentIndex((.75,1,1.25,1.5).index(self.scale)); layout.addRow('角色大小',scale)
             error = QLabel(''); error.setStyleSheet('color:#b44'); layout.addRow(error)
@@ -384,7 +383,7 @@ def install(base):
                 self.preferences.update(opacity=opacity.value(),frequency=frequency.value(),rest_minutes=rest.value())
                 self.setWindowOpacity(opacity.value()/100)
                 self.set_scale((.75,1,1.25,1.5)[scale.currentIndex()])
-                self.next_micro = time.monotonic()+frequency.value()*60
+                self.micro_director.configure(frequency.value(),time.monotonic())
                 self.save_config(); dialog.accept()
             buttons.accepted.connect(accept); buttons.rejected.connect(dialog.reject); layout.addRow(buttons)
             dialog.exec()

@@ -1,8 +1,14 @@
-# GPT桌宠 · 记忆陪伴版 4.1.0
+# GPT桌宠 · 细腻陪伴版 4.2.0
 
 一只淡紫色的桌面陪伴精灵。点击她就能聊天，名字由你决定。启动以虚线构筑标记，再平滑汇聚成人形并缩回桌面位置，日常按时间学习、侧躺、听歌、休息，陪你慢慢过一天。
 
 ## 使用
+
+4.2增加安静的小动作：独立眼部眨眼、短暂好奇观察、轻摆尾巴、抱云、阅读时轻微调整，以及聊天时的倾听和回应。默认眨眼随机间隔20—45秒；较明显的小动作每隔约3—5分钟出现一次，前后留有静止。专注与游戏期间仅保留较慢眨眼；睡眠、临时安静期间暂停这些动作。系统长时间休眠后重新安排节奏。
+
+![低频小动作示例](小动作预览.png)
+
+“外观”页可调整好奇与舒展间隔，或关闭小动作。鼠标靠近时只短暂看一眼；小云独立出现安排在更长的间隔。开场、记忆和聊天保留原有行为。
 
 ![虚线标记汇聚开场](预览.gif)
 
@@ -46,3 +52,5 @@ py -3.14 -m venv .venv
 主程序：`lanlan_desktop.py`；聊天：`pet_chat.py`；加密记忆：`companion_memory.py`；界面：`friend_ui.py`、`preferences_ui.py`。素材位于 `assets/`，延续原项目角色。
 
 开场在 `construction_intro.py` 中独立绘制，飞行路径、龙形变换和飞行素材已从源码与打包清单移除。动效参考 [Codrops粒子形状过渡](https://tympanus.net/codrops/2013/07/03/interactive-particles-slideshow/) 的形状对应思路，绘制实现与角色素材沿用本项目。
+
+小动作在 `micro_actions.py` 独立排程与绘制，参考 [Spine官方关于叠加动画层的讨论](https://en.esotericsoftware.com/forum/d/26314-mixing-track--animations) 以及 [Bloop关于次要动作和节奏的说明](https://www.bloopanimation.com/the-12-principles-of-animation/)，将眨眼与身体动作分开。未增加联网、桌面读取或文件操作能力。

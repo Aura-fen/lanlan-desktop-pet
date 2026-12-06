@@ -144,7 +144,8 @@ class ChatWindow(QWidget):
         if text:
             self.history.extend([self.pending_user,{'role':'assistant','content':text}]);self.history=self.history[-20:]
             self.transcript.append(self.pet.companion_name+'：'+text)
-        if text and not cancelled:self.persist(self.pending_user['content'])
+        if text and not cancelled:
+            self.persist(self.pending_user['content']);self.pet.companion_cue('acknowledge')
         self.partial='';self.show_text();self.status.setText('已停止。' if cancelled else '回复完成')
     def failed(self,message):
         self.partial='';self.show_text();self.status.setText(message)
@@ -214,6 +215,7 @@ def install(base):
             self.anchor_chat()
             self.chat_window.show();self.chat_window.raise_();self.chat_window.activateWindow()
             self.chat_window.input.setFocus()
+            self.companion_cue('listen')
 
         def mouseReleaseEvent(self,event):
             clicked=event.button()==Qt.MouseButton.LeftButton and not self.dragging
@@ -238,7 +240,11 @@ def install(base):
                     '晚上好，忙完记得放松一下。' if 19<=hour<23 else
                     '夜深啦，我陪你安静待一会儿。')
             if self.preferences.get('proactive',True):
-                self.say(phrase,8);self.last_tip=time.monotonic()
+                chat=getattr(self,'chat_window',None)
+                if chat and chat.isVisible():
+                    if not chat.history:chat.transcript=[self.companion_name+'：'+phrase];chat.show_text()
+                else:self.say(phrase,8)
+                self.last_tip=time.monotonic()
 
         def ambient(self):
             super().ambient()

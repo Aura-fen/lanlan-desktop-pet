@@ -136,7 +136,7 @@ class ConstructionOpening(QWidget):
     def finish(self):
         if self.done:return
         self.done=True;self.timer.stop();pet=self.pet;pet.opening_active=False;pet.state='idle';pet.frame_index=0;pet.render();pet.show();pet.timer.start()
-        self.hide();QTimer.singleShot(450,pet.startup_greeting);self.deleteLater()
+        self.hide();pet.reset_micro_schedule();QTimer.singleShot(450,pet.startup_greeting);self.deleteLater()
     def paintEvent(self,event):
         target=QRectF(self.pet.geometry());target.translate(-self.x(),-self.y())
         p=QPainter(self);p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Source);p.fillRect(self.rect(),Qt.GlobalColor.transparent);p.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)

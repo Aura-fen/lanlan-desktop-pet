@@ -14,7 +14,7 @@ import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from PySide6.QtCore import QLockFile, QPoint, QRectF, QTimer, Qt
+from PySide6.QtCore import QLockFile, QPoint, QPointF, QRectF, QTimer, Qt
 from PySide6.QtGui import QAction, QColor, QCursor, QIcon, QPainter, QPen, QPixmap, QRadialGradient
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QWidget
 
@@ -97,6 +97,7 @@ class PetWindow(QWidget):
         self.press_pos = QPoint()
         self.drag_offset = QPoint()
         self.gaze_active = False
+        self.gaze_started = 0.;self.gaze_rest_until = 0.
         self.closing = False
         self.display_pixmap = self.frames["boot"][0]
         self.smoke_output = smoke_output
@@ -346,7 +347,14 @@ class PetWindow(QWidget):
             dx, dy = cursor.x() - face.x(), cursor.y() - face.y()
             distance = math.hypot(dx, dy)
             limit = (220 if self.gaze_active else 180) * self.scale
-            self.gaze_active = 20 * self.scale < distance <= limit
+            now=time.monotonic();nearby=20*self.scale<distance<=limit
+            if nearby and now>=self.gaze_rest_until:
+                if not self.gaze_active:self.gaze_started=now
+                self.gaze_active=now-self.gaze_started<2.8
+                if not self.gaze_active:self.gaze_rest_until=now+random.uniform(45,90)
+            else:
+                if self.gaze_active:self.gaze_rest_until=now+random.uniform(45,90)
+                self.gaze_active=False
             if self.gaze_active:
                 dy = max(dy, -55 * self.scale)
                 angle = math.degrees(math.atan2(dx, -dy)) % 360
@@ -369,9 +377,9 @@ class PetWindow(QWidget):
             canvas.fill(Qt.GlobalColor.transparent)
             painter = QPainter(canvas)
             # A tiny, slow breathing motion stays anchored to the desktop.
-            breath = math.sin(time.monotonic() * math.tau / 5.5) * 0.5
-            painter.drawPixmap(round((CELL_W - resting.width()/ratio) / 2),
-                               round(CELL_H - resting.height()/ratio - 3 + breath), resting)
+            breath = math.sin(time.monotonic() * math.tau / 5.5) * 0.35
+            painter.drawPixmap(QPointF((CELL_W - resting.width()/ratio) / 2,
+                               CELL_H - resting.height()/ratio - 3 + breath), resting)
             if self.state == "music":
                 painter.setPen(QPen(QColor("#9574be"), 2))
                 painter.drawText(QPoint(156, 100), "♪")
