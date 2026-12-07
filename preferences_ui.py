@@ -55,7 +55,7 @@ def open_preferences(pet,initial=0):
     key=QLineEdit();key.setEchoMode(QLineEdit.EchoMode.Password);key.setPlaceholderText('已保存，留空即可' if key_path().exists() else '填写你的 API 密钥');forms[3].addRow('API 密钥',key)
     hint=QLabel('密钥由当前 Windows 账户加密保存。发送的聊天、当前对话和已记住的偏好交给 DeepSeek 处理。');hint.setWordWrap(True);hint.setStyleSheet('color:#a093ab;font-size:11px;');forms[3].addRow(hint)
     note=QLabel('');note.setWordWrap(True);note.setStyleSheet('color:#ad657a;font-size:12px;');outer.addWidget(note)
-    footer=QHBoxLayout();footer.addWidget(QLabel('GPT桌宠 4.4 · 统一管家'));footer.addStretch();cancel=QPushButton('取消');save=QPushButton('保存');save.setStyleSheet('background:#bda4d8;color:white;');footer.addWidget(cancel);footer.addWidget(save);outer.addLayout(footer)
+    footer=QHBoxLayout();footer.addWidget(QLabel('GPT桌宠 4.5 · 连贯陪伴'));footer.addStretch();cancel=QPushButton('取消');save=QPushButton('保存');save.setStyleSheet('background:#bda4d8;color:white;');footer.addWidget(cancel);footer.addWidget(save);outer.addLayout(footer)
     def accept():
         values={key:(widget.isChecked() if isinstance(widget,QCheckBox) else widget.value()) for key,widget in fields.items()}
         hours=[values[k] for k in ('wake','study','lunch','afternoon','evening','bedtime')]

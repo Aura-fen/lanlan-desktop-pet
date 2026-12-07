@@ -15,12 +15,13 @@ with patch('context_modes.foreground_executable',return_value='c:/steam/steamapp
     w.update_context()
     assert w.observed_game and not w.game_active and w.context_state is None
     assert (w.scale,w.windowOpacity())==normal
-    assert '游戏' in w.bubble.text()
+    assert not w.bubble.isVisible()
 with patch('context_modes.foreground_executable',return_value='c:/windows/notepad.exe'):
     w.update_context();w.last_tip=time.monotonic()-1000;w.activity_pending=None
+    previous_message=w.bubble.text()
     w.media.playing=True;w.update_context()
     assert w.observed_music and w.state=='idle' and w.context_state is None
-    assert '音乐' in w.bubble.text()
+    assert w.bubble.text()==previous_message and w.activity_pending
     w.quiet_until=time.monotonic()+100;w.last_tip=0;w.activity_pending=('测试提示',time.monotonic()+300)
     w.update_context();assert w.activity_pending
 w.quiet_until=0;w.state='sit';w.render()

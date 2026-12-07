@@ -47,6 +47,8 @@ with tempfile.TemporaryDirectory() as folder:
         store.write_json('deepseek-settings.json',{'model':'deepseek-flash'})
         assert pet_chat.settings()['model']=='deepseek-flash'
     memory=MemoryStore(store);memory.learn('我喜欢钢琴');memory.record('one',[{'role':'user','content':'你好'}])
+    assert '钢琴' not in MemoryStore(store).context()
+    memory.learn('我喜欢钢琴')
     assert '钢琴' in MemoryStore(store).context()
     assert {p.name for p in root.iterdir()}=={'settings.json','deepseek.dpapi','deepseek-settings.json','companion-memory.dpapi'}
     assert outside.read_text(encoding='utf-8')=='keep'

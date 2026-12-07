@@ -24,9 +24,13 @@ assert w.isVisible() and storage.DATA.read_json('settings.json')['life']['mouse_
 w.passthrough_action.setChecked(True)
 assert w.windowFlags() & Qt.WindowType.WindowTransparentForInput
 assert not w.game_active and storage.DATA.read_json('settings.json')['life']['mouse_passthrough'] is True
+assert w.rhythm.take('greeting')
+w.save_config()
+assert storage.DATA.read_json('settings.json')['conversation_rhythm']['count']==1
 w.close();w.cloud_widget.close();w.bubble.close()
 again=create()
 assert again.windowFlags() & Qt.WindowType.WindowTransparentForInput
 assert again.passthrough_action.isChecked() and again.preferences['fullscreen'] is False
+assert again.rhythm.count==1 and not again.rhythm.take('greeting')
 again.close();again.cloud_widget.close();again.bubble.close();temporary.cleanup()
 print('PASS persistent independent mouse passthrough, tray on/off, topmost/scale preserved and restart restore')

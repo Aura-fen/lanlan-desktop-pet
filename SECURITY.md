@@ -50,3 +50,7 @@ pip-audit在线检查运行及传递依赖，结果为0条已知漏洞，见 `se
 - EXE由本地或GitHub Actions构建，未附商业代码签名。请从本仓库发布页下载并核对SHA256。
 
 权限设计参考 [OWASP提示注入防护](https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html)。发现问题请在Issues写复现步骤，并隐去密钥与私人聊天。
+
+## 4.5记忆与交流
+
+候选偏好仅本机加密存储，经过重复陈述确认后才进入聊天上下文；近期学习与研究30天后退出上下文。现有4.4记忆兼容保留，用户可以手动编辑、删除与暂停。主动消息预算只记录日期、次数和时间，固定保存在settings.json，聊天与任务正文保存在各自加密文件。

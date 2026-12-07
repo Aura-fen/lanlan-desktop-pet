@@ -111,6 +111,7 @@ class ChatWindow(QWidget):
         if len(text)>12000:self.status.setText('这一条有点长，请缩短到12000字以内。');return
         from companion_memory import private_text
         if private_text(text):self.status.setText('这条像是包含密钥或密码，请删去敏感内容再发。');return
+        self.pet.rhythm.touch()
         if text.startswith(('记住：','记住:')):
             ok=self.memory.add(text[3:].strip());self.status.setText('这件事我记下啦。' if ok else '请在记忆管理开启记忆，填写简短的生活偏好。');self.input.clear();return
         if hasattr(self.pet,'handle_command'):
@@ -144,7 +145,9 @@ class ChatWindow(QWidget):
             self.history.extend([self.pending_user,{'role':'assistant','content':text}]);self.history=self.history[-20:]
             self.transcript.append(self.pet.companion_name+'：'+text)
         if text and not cancelled:
-            self.persist(self.pending_user['content']);self.pet.companion_cue('acknowledge')
+            self.persist(self.pending_user['content'])
+            cue='cuddle' if re.search(r'累|难过|烦|压力|疲惫',self.pending_user['content']) else 'reading' if re.search(r'学习|读书|论文|工作',self.pending_user['content']) else 'acknowledge'
+            self.pet.companion_cue(cue)
         self.partial='';self.show_text();self.status.setText('已停止。' if cancelled else '回复完成')
     def failed(self,message):
         self.partial='';self.show_text();self.status.setText(message)
@@ -179,6 +182,8 @@ def install(base):
         def __init__(self,*args,**kwargs):
             self.social_ready=False;self.chat_autohidden=False
             super().__init__(*args,**kwargs)
+            from companion_rhythm import ConversationRhythm
+            self.rhythm=ConversationRhythm(self.config.get('conversation_rhythm'))
             self.social_tick=time.monotonic();self.study_seconds=0;self.last_tip=0
             self.social_period=self.period(datetime.now());self.social_ready=True
 
@@ -230,6 +235,25 @@ def install(base):
                 self.skip_chat_release=True;self.pressing=False;self.open_chat();event.accept()
             else:super().mouseDoubleClickEvent(event)
 
+        def proactive_say(self, message, seconds=8, kind='daily'):
+            chat=getattr(self,'chat_window',None)
+            blocked=(self.closing or self.focus_until or self.quiet_until or self.full_hidden
+                     or getattr(self,'opening_active',False) or getattr(self,'game_active',False)
+                     or getattr(self,'observed_game',False) or self.state=='sleep'
+                     or not self.isVisible() or (chat and chat.isVisible()))
+            if blocked or not self.preferences.get('proactive',True) or not self.preferences.get('bubbles',True):return False
+            if not self.rhythm.take(kind):return False
+            self.say(message,seconds);self.last_tip=time.monotonic()
+            self.config['conversation_rhythm']=self.rhythm.export();self.save_config()
+            return True
+
+        def save_config(self):
+            super().save_config()
+            if self.smoke_output is None and hasattr(self,'rhythm'):
+                data=DATA.read_json('settings.json')
+                data['conversation_rhythm']=self.rhythm.export()
+                DATA.write_json('settings.json',data)
+
         def startup_greeting(self):
             if self.closing or getattr(self,'suppress_startup_greeting',False):return
             hour=datetime.now().hour
@@ -238,12 +262,7 @@ def install(base):
                     '欢迎回来，今天也一起慢慢来。' if 14<=hour<19 else
                     '晚上好，忙完记得放松一下。' if 19<=hour<23 else
                     '夜深啦，我陪你安静待一会儿。')
-            if self.preferences.get('proactive',True):
-                chat=getattr(self,'chat_window',None)
-                if chat and chat.isVisible():
-                    if not chat.history:chat.transcript=[self.companion_name+'：'+phrase];chat.show_text()
-                else:self.say(phrase,8)
-                self.last_tip=time.monotonic()
+            self.proactive_say(phrase,8,'greeting')
 
         def ambient(self):
             super().ambient()
@@ -255,7 +274,7 @@ def install(base):
                 elif self.isVisible() and self.chat_autohidden and not getattr(self,'opening_active',False):
                     self.chat_window.show();self.chat_autohidden=False
                 if self.chat_window.isVisible():self.anchor_chat()
-            busy=self.game_active or self.focus_until or self.quiet_until or getattr(self,'opening_active',False)
+            busy=self.game_active or getattr(self,'observed_game',False) or self.focus_until or self.quiet_until or getattr(self,'opening_active',False)
             if self.state=='working' and not busy:self.study_seconds+=delta
             local=datetime.now();period=self.period(local)
             changed=period!=self.social_period;self.social_period=period
@@ -263,11 +282,11 @@ def install(base):
             if hasattr(self,'chat_window') and self.chat_window.isVisible():return
             if now-self.last_tip<15*60:return
             if self.study_seconds>=self.preferences.get('rest_minutes',40)*60:
-                self.say('学了一会儿啦，看看远处、喝口水吧。',10)
-                self.study_seconds=0;self.last_tip=now
+                if self.proactive_say('学了一会儿啦，看看远处、喝口水吧。',10,'rest'):
+                    self.study_seconds=0
             elif changed:
                 message={'morning':'新的一天，先舒展一下身体吧。','noon':'到午休时间啦，吃饭、歇一会儿吧。','evening':'忙了一天，放松一下吧。','night':'夜深了，记得早点休息呀。'}.get(period)
-                if message:self.say(message,8);self.last_tip=now
+                if message:self.proactive_say(message,8,'period')
         def begin_goodbye(self):
             if hasattr(self,'chat_window') and self.chat_window.worker and self.chat_window.worker.isRunning():
                 self.chat_window.stop();self.chat_window.status.setText('正在结束回复；完成后再退出澜澜。');return

@@ -199,6 +199,9 @@ def install(base):
             if not self.preferences.get('proactive',True) or not self.preferences.get('bubbles',True):return
             if self.focus_until or self.quiet_until or self.game_active or self.full_hidden or not self.isVisible():return
             if now-getattr(self,'last_tip',0)<15*60:return
+            if not self.rhythm.ready() or self.observed_game:return
+            chat=getattr(self,'chat_window',None)
+            if chat and chat.isVisible():return
             if self.activity_pending:
                 message,expires=self.activity_pending
                 self.activity_pending=None
@@ -208,10 +211,7 @@ def install(base):
             elif not self.observed_game and not self.session_reminded and now-self.activity_started>=2*3600:
                 message='在电脑前待了好一阵啦，看看远处，让眼睛歇一歇。';self.session_reminded=True
             else:return
-            if hasattr(self,'chat_window') and self.chat_window.isVisible():
-                self.chat_window.transcript.append('澜澜：'+message);self.chat_window.show_text()
-            else:self.say(message,9)
-            self.last_tip=now
+            self.proactive_say(message,9,'activity')
 
         def activity_context(self):
             return '本机仅观察到的陪伴提示：'+('有游戏程序在前台。' if self.observed_game else '当前没有识别到游戏前台。')+('音乐播放器正在播放。' if self.observed_music else '当前未检测到音乐播放。')+'这些只是状态，不包含屏幕内容；自然地聊，不必主动汇报检测结果。'
