@@ -4,11 +4,14 @@ from pathlib import Path
 from unittest.mock import patch
 from types import SimpleNamespace
 import time
+import threading
 import lanlan_desktop as m
 app=m.QApplication([])
-w=m.PetWindow(m.resource_path('spritesheet.png'),smoke_output=Path('unused'))
+media=SimpleNamespace(playing=False,available=True,error='',browser=False,stop=threading.Event())
+# This UI test supplies observations explicitly; no asynchronous OS/COM session is needed.
+with patch('context_modes.MediaMonitor',return_value=media):
+    w=m.PetWindow(m.resource_path('spritesheet.png'),smoke_output=Path('unused'))
 w.timer.stop();w.ambient_timer.stop();w.media.stop.set()
-w.media=SimpleNamespace(playing=False,available=True,error='',browser=False)
 w.preferences['fullscreen']=False;w.pending=None;w.state='idle';w.show()
 normal=(w.scale,w.windowOpacity());w.last_tip=time.monotonic()-1000
 with patch('context_modes.foreground_executable',return_value='c:/steam/steamapps/common/example/game.exe'):
@@ -34,3 +37,4 @@ shot=w.chat_window.grab();shot.save('../圆润陪伴聊天预览.png')
 assert shot.toImage().pixelColor(0,0).alpha()==0
 print('PASS companion reactions, no auto dim/scale/mode changes, quiet priority, high-DPI sprite, transparent rounded window')
 w.close();w.chat_window.hide();w.cloud_widget.close();w.bubble.close()
+
