@@ -1,4 +1,4 @@
-name: Publish GPT桌宠 4.5.0
+name: Publish GPT桌宠 4.5.1
 
 on:
   push:
@@ -64,9 +64,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release view v4.5.0 2>$null
+          gh release view v4.5.1 2>$null
           if ($LASTEXITCODE -eq 0) {
-            gh release upload v4.5.0 'dist/GPT-zhuochong-share.zip' --clobber
+            gh release upload v4.5.1 'dist/GPT-zhuochong-share.zip' --clobber
           } else {
-            gh release create v4.5.0 'dist/GPT-zhuochong-share.zip' --target $env:GITHUB_SHA --title 'GPT桌宠 4.5.0 · 记忆陪伴版' --notes '增加自然醒来与收工过渡、统一主动交流预算、分层加密记忆和可编辑记忆管理，保留今日管家、构筑开场、置顶和鼠标穿透。'
+            gh release create v4.5.1 'dist/GPT-zhuochong-share.zip' --target $env:GITHUB_SHA --title 'GPT桌宠 4.5.1 · 记忆陪伴版' --notes '取消主动交流每日次数上限，保留45分钟消息间隔、聊天后安静及游戏和专注期间的安静规则。'
           }

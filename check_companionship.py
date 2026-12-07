@@ -17,7 +17,15 @@ assert not r.take('activity',now+timedelta(minutes=10))
 r=ConversationRhythm(r.export())
 assert not r.take('greeting',now+timedelta(hours=1))
 for hours in (1,2,3):assert r.take('rest',now+timedelta(hours=hours))
-assert not r.take('period',now+timedelta(hours=7))
+assert r.take('period',now+timedelta(hours=7))
+assert r.count==5
+r=ConversationRhythm(r.export())
+assert r.take('activity',now+timedelta(hours=8))
+assert not r.take('rest',now+timedelta(hours=8,minutes=10))
+unlimited=ConversationRhythm()
+for minutes in range(0,16*60,45):
+    assert unlimited.take('rest',now+timedelta(minutes=minutes))
+assert unlimited.count>4
 assert r.take('greeting',now+timedelta(days=1))
 r=ConversationRhythm();r.touch(now)
 assert not r.take('daily',now+timedelta(minutes=9))
@@ -70,4 +78,4 @@ for old,intermediate in (('working','stretch'),('music','stretch'),('sleep','sit
 w.pending=None;w.start_action('sleep',manual=True);assert w.pending and w.pending[0]=='sleep'
 w.start_action('wave',manual=True);assert w.pending is None and w.state=='wave'
 w.chat_window.hide();w.close();w.cloud_widget.close();w.bubble.close();w.tray.hide()
-print('PASS daily shared budget, restart and clock rollback, conversation quiet gap, encrypted staged memories, expiry and explicit pinning, manual interruption and wake/work transitions')
+print('PASS unlimited daily prompts with shared spacing, restart and clock rollback, conversation quiet gap, encrypted staged memories, expiry and explicit pinning, manual interruption and wake/work transitions')

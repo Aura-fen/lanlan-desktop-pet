@@ -19,7 +19,7 @@ from PySide6.QtGui import QPainter, QPixmap, QColor, QPen, QFont, QFontDatabase
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog,
     QDialogButtonBox, QFormLayout, QLabel, QMenu, QSlider, QSpinBox, QVBoxLayout)
 
-VERSION = '4.5.0 连贯陪伴版'
+VERSION = '4.5.1 连贯陪伴版'
 DEFAULTS = dict(wake=7, study=9, lunch=12, afternoon=14, evening=18, bedtime=23,
                 weekend=True, late=False, bubbles=True, cloud=True, micro=True,
                 fullscreen=True, opacity=100, frequency=3, startup=False, proactive=True, rest_minutes=40)

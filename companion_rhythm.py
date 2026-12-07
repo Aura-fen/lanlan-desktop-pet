@@ -1,13 +1,12 @@
-"""Shared local budget for optional conversation cues; explicit tasks stay independent."""
+"""Shared spacing for optional conversation cues; daily counts are statistics only."""
 from datetime import datetime
 
 class ConversationRhythm:
-    LIMIT = 4
     GAP = 45 * 60
     def __init__(self, saved=None):
         saved = saved if isinstance(saved, dict) else {}
         self.day = str(saved.get('day', ''))
-        self.count = max(0, min(self.LIMIT, int(saved.get('count', 0)))) if isinstance(saved.get('count', 0), int) else 0
+        self.count = max(0, saved.get('count', 0)) if isinstance(saved.get('count', 0), int) else 0
         value = saved.get('last', 0)
         self.last = float(value) if isinstance(value, (int, float)) else 0
         self.greeting_day = str(saved.get('greeting_day', ''))
@@ -22,7 +21,7 @@ class ConversationRhythm:
         # A clock rollback or restart never produces a burst of delayed messages.
         if stamp < self.last:
             self.last = stamp
-        if self.count >= self.LIMIT or stamp - self.last < self.GAP or stamp - self.interacted < 10 * 60:
+        if stamp - self.last < self.GAP or stamp - self.interacted < 10 * 60:
             return False
         return kind != 'greeting' or self.greeting_day != self.day
 
