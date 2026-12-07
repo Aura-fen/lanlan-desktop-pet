@@ -70,6 +70,7 @@ def build_chat(chat,pet):
         menu.addAction('重新聊起',chat.clear)
         from companion_memory import open_memory
         menu.addAction('我们的小记忆',lambda:open_memory(chat))
+        menu.addAction('今日管家',pet.open_hub)
         menu.addAction('偏好设置',lambda:pet.control_center())
         menu.exec(more.mapToGlobal(more.rect().bottomLeft()))
     more.clicked.connect(popup)

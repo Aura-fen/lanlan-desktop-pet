@@ -1,4 +1,6 @@
 from storage import DATA
+from steward_tasks import TaskBook,add_command,due_label
+from keyvault import crypt
 """Allowlisted desktop companion tools and a compact control center."""
 import ctypes
 from ctypes import wintypes
@@ -60,6 +62,15 @@ def local_command(pet,text):
         return f"现在内存用了{info['memory_used_percent']}%，还有{info['memory_available_GB']}GB可用；系统盘剩余{info['system_disk_free_GB']}GB，当前{info['power']}。"
     return None
 
+class PreviewStore:
+    payload = None
+    def read_bytes(self, name):
+        if self.payload is None:
+            raise FileNotFoundError
+        return self.payload
+    def write_bytes(self, name, data):
+        self.payload = data
+
 def install(base):
     class Steward(base):
         @property
@@ -71,6 +82,16 @@ def install(base):
             super().__init__(*args,**kwargs)
             from identity import refresh
             refresh(self)
+            self.tasks = (TaskBook(PreviewStore(), lambda data, decrypt=False: data)
+                          if self.smoke_output is not None else TaskBook(DATA, crypt))
+            self.next_reminder_probe = 0
+            self.hub = None
+            self.reminder_timer = QTimer(self)
+            self.reminder_timer.setInterval(1000)
+            self.reminder_timer.timeout.connect(self.check_reminders)
+            self.reminder_timer.start()
+            self.tray.messageClicked.connect(self.open_hub)
+
         def save_config(self):
             super().save_config()
             if self.smoke_output is None:
@@ -82,11 +103,13 @@ def install(base):
             self.advanced_menu=super().make_menu()
             menu=QMenu(self)
             menu.addAction('找'+self.companion_name,self.open_chat)
+            menu.addAction('今日管家',self.open_hub)
             menu.addAction('管家设置',self.control_center)
             self.passthrough_action=menu.addAction('鼠标穿透');self.passthrough_action.setCheckable(True)
             self.passthrough_action.setChecked(bool(self.config.get('life',{}).get('mouse_passthrough',False)))
             self.passthrough_action.toggled.connect(self.apply_mouse_passthrough)
             menu.addAction('安静 / 恢复',self.toggle_quiet)
+            menu.addAction('看一次小彩蛋',lambda:QTimer.singleShot(280,self.preview_scene))
             menu.addSeparator()
             menu.addAction('挥手退出',self.begin_goodbye)
             return menu
@@ -94,9 +117,62 @@ def install(base):
             if self.quiet_until:self.resume_life()
             else:self.quiet(30)
         def handle_command(self,text):
-            return local_command(self,text)
+            stripped = text.strip().rstrip('。！!')
+            if stripped in ('今日管家','打开今日管家','查看待办','查看提醒','我的待办'):
+                QTimer.singleShot(0, self.open_hub)
+                return '「今日管家」在这里，可以查看待办、提醒和专注计时。'
+            if stripped in ('管家能做什么','管家帮助','本地指令'):
+                return '试试「待办：整理数据」「20分钟后提醒我喝水」「明天09:30提醒我开会」「陪我专注25分钟」或「查看待办」。这些指令不会发给聊天模型。'
+            return self.add_hub_item(text, free_title=False) or local_command(self,text)
+
         def control_center(self,initial=0):
             from preferences_ui import open_preferences
             open_preferences(self,initial)
+
+        def open_hub(self):
+            if self.hub is None:
+                from steward_ui import TodayHub
+                self.hub = TodayHub(self)
+            self.hub.show()
+            self.hub.raise_()
+            self.hub.activateWindow()
+
+
+        def add_hub_item(self, text, free_title=True):
+            parsed = add_command(text)
+            if parsed is None and not free_title:
+                return None
+            title, due = parsed if parsed is not None else (text, None)
+            self.tasks.add(title, due)
+            return f'已设提醒：{due_label(due)}。' if due is not None else '已加入本地待办。'
+
+
+        def check_reminders(self):
+            if (self.closing or self.smoke_output is not None or self.tasks.bad or self.quiet_until
+                    or self.focus_until or self.game_active or getattr(self,'observed_game',False) or getattr(self,'opening_active',False) or self.full_hidden or not self.isVisible()):
+                return
+            from PySide6.QtWidgets import QSystemTrayIcon
+            now = time.time()
+            if now < self.next_reminder_probe:
+                return
+            self.next_reminder_probe = now + 5
+            if self.preferences['fullscreen'] and self.is_fullscreen():
+                return
+            ready = self.tasks.due(now)
+            if not ready:
+                return
+            supports_tray = QSystemTrayIcon.isSystemTrayAvailable() and QSystemTrayIcon.supportsMessages()
+            if not supports_tray and not self.preferences['bubbles']:
+                return
+            try:
+                self.tasks.mark_delivered({item.id for item in ready})
+            except (OSError, ValueError):
+                return
+            message = f'{len(ready)} 条本地提醒已到时间，到「今日管家」查看。'
+            if supports_tray:
+                self.tray.showMessage('澜澜管家', message)
+            else:
+                self.say(message, 10)
+
 
     return Steward

@@ -6,7 +6,7 @@ import stat
 import sys
 import uuid
 
-NAMES=frozenset({'settings.json','deepseek.dpapi','deepseek-settings.json','companion-memory.dpapi','instance.lock','startup-check.png'})
+NAMES=frozenset({'settings.json','deepseek.dpapi','deepseek-settings.json','companion-memory.dpapi','instance.lock','startup-check.png','steward.dpapi'})
 
 def application_dir():
     if getattr(sys,'frozen',False):return Path(sys.executable).absolute().parent

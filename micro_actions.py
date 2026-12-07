@@ -26,7 +26,7 @@ class MicroDirector:
         self.begin(kind,now,state);return True
     def begin(self,kind,now,state):
         self.active={'kind':kind,'start':now,'end':now+self.DURATIONS[kind],'state':state,'direction':self.rng.choice((-1,1))}
-        self.last_kind=kind;self.event_ready=now+90;self.next_gesture=self.active['end']+self.gap()
+        self.last_kind=kind;self.event_ready=now+max(180,self.minutes*60);self.next_gesture=self.active['end']+self.gap()
     def poll(self,now,state,enabled=True,blocked=False,focused=False,busy=False,gaze=False):
         resumed=now-self.last_poll>10;self.last_poll=now
         if resumed:

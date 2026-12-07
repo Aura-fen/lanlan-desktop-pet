@@ -13,11 +13,13 @@ from pathlib import Path
 
 from PySide6.QtCore import QPoint, QTimer, Qt
 from micro_actions import MicroDirector,SecondaryPainter
+from daily_routine import HOUR_KEYS,PLANS,current_slot,hours_valid
+from little_scenes import QuietScenes,SCENES,ELIGIBLE_STATES,face_for,draw_scene
 from PySide6.QtGui import QPainter, QPixmap, QColor, QPen, QFont, QFontDatabase
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog,
     QDialogButtonBox, QFormLayout, QLabel, QMenu, QSlider, QSpinBox, QVBoxLayout)
 
-VERSION = '4.2.1 细腻陪伴版'
+VERSION = '4.4.0 统一管家版'
 DEFAULTS = dict(wake=7, study=9, lunch=12, afternoon=14, evening=18, bedtime=23,
                 weekend=True, late=False, bubbles=True, cloud=True, micro=True,
                 fullscreen=True, opacity=100, frequency=3, startup=False, proactive=True, rest_minutes=40)
@@ -35,6 +37,8 @@ def install(base):
             self.focus_until = 0
             self.full_hidden = False
             self.last_period = None
+            self.routine_slot=None;self.routine_owned=self._selecting_auto=False
+            self._clock_sample=None;self._next_schedule_check=0
             super().__init__(*args, **kwargs)
             font_path = Path(os.environ.get('WINDIR', 'C:/Windows'))/'Fonts/msyh.ttc'
             font_id = QFontDatabase.addApplicationFont(str(font_path))
@@ -58,6 +62,7 @@ def install(base):
             self.micro_director=MicroDirector(time.monotonic(),self.preferences['frequency'])
             self.secondary_painter=SecondaryPainter()
             self.micro_timer=QTimer(self);self.micro_timer.setTimerType(Qt.TimerType.PreciseTimer);self.micro_timer.setInterval(33);self.micro_timer.timeout.connect(self.refresh_micro)
+            self.scenes=QuietScenes.start(time.monotonic())
             self.last_probe = 0
             self.life_ready = True
             self.setWindowTitle('澜澜生活版 · ' + VERSION)
@@ -110,20 +115,27 @@ def install(base):
 
 
         def focus(self, minutes):
+            self.pending = None
             self.quiet_until = 0
             self.focus_until = time.monotonic() + minutes * 60
             self.start_action('working', duration=minutes * 60)
             self.say(f'陪你专注 {minutes} 分钟。')
 
+
         def end_focus(self):
+            self.pending = None
             self.focus_until = 0
             self.finish_action()
 
+
         def quiet(self, minutes):
+            self.pending = None
+            self.bubble.hide()
+            self.cloud_widget.hide()
             self.focus_until = 0
             self.quiet_until = time.monotonic() + minutes * 60 if minutes else float('inf')
             self.start_action('sit', duration=365*86400)
-            self.say('我安静躺一会儿。')
+
 
         def resume_life(self):
             self.quiet_until = self.focus_until = 0
@@ -134,7 +146,9 @@ def install(base):
         def start_action(self, name, *, duration=None, manual=False):
             if not self.life_ready:
                 return super().start_action(name, duration=duration, manual=manual)
+            self.routine_owned = self._selecting_auto
             if manual:
+                self.pending = None
                 self.focus_until = self.quiet_until = 0
             self.remember_position()
             now = time.monotonic()
@@ -152,9 +166,11 @@ def install(base):
             super().start_action(name, duration=duration, manual=manual)
             self.restore_position()
 
+
         def tick(self):
-            if self.life_ready:
+            if self.life_ready and not self.closing:
                 now = time.monotonic()
+                self.check_schedule(now)
                 if self.pending:
                     name, duration, manual, deadline = self.pending
                     if now < deadline:
@@ -177,7 +193,9 @@ def install(base):
                         return
                     self.quiet_until = 0
                     self.finish_action()
+                    self.next_auto_at = now + 1
             super().tick()
+
 
         def finish_action(self):
             if self.life_ready and self.pending:
@@ -185,50 +203,49 @@ def install(base):
             waking = self.life_ready and self.state == 'sleep'
             super().finish_action()
             if self.life_ready:
-                self.next_auto_at = time.monotonic() + random.uniform(60,120)
+                now = time.monotonic()
+                self.next_auto_at = now + random.uniform(60, 120)
+                if self.routine_owned and self.routine_slot:
+                    seconds_left = (self.routine_slot.ends_at - datetime.now()).total_seconds()
+                    self.next_auto_at = min(self.next_auto_at, now + max(0, seconds_left))
                 self.restore_position()
                 if waking:
+                    was_automatic = self.routine_owned
                     self.start_action('stretch')
-                    self.say('睡醒啦，伸个懒腰。')
+                    self.routine_owned = was_automatic
+
 
         def period(self, local):
-            p = self.preferences
-            wake = max(p['wake'], 9) if p['weekend'] and local.weekday() >= 5 else p['wake']
-            bed = min(23, p['bedtime'] + 1) if p['late'] else p['bedtime']
-            hour = local.hour + local.minute / 60
-            if hour < wake or hour >= bed:
-                return 'night'
-            if hour < p['study']: return 'morning'
-            if hour < p['lunch']: return 'study'
-            if hour < p['afternoon']: return 'noon'
-            if hour < p['evening']: return 'study'
-            return 'evening'
+            name = current_slot(local, self.preferences).name
+            return 'study' if name == 'afternoon' else name
 
-        def auto_action(self):
-            local = datetime.now()
-            period = self.period(local)
-            if self.last_period != period:
+
+        def auto_action(self, *, local=None):
+            local = local or datetime.now()
+            slot = current_slot(local, self.preferences)
+            if self.routine_slot != slot:
                 self.routine_index = 0
-                self.last_period = period
-            if period == 'night':
-                wake = max(self.preferences['wake'], 9) if self.preferences['weekend'] and local.weekday() >= 5 else self.preferences['wake']
-                target = local.replace(hour=wake, minute=0, second=0, microsecond=0)
-                if target <= local: target += timedelta(days=1)
-                self.start_action('sleep', duration=(target-local).total_seconds())
-                return
-            plans = {'morning': [('sit',480),('music',720),('working',1200)],
-                     'study': [('working',2100),('sit',300),('music',600)],
-                     'noon': [('sit',600),('music',900),('sleep',1500)],
-                     'evening': [('music',1200),('fish',900),('sit',600)]}
-            plan = plans[period]
-            name, duration = plan[self.routine_index % len(plan)]
-            self.routine_index += 1
-            # Stop long actions when the configured day period changes.
-            for minutes in range(1, int(duration/60)+2):
-                if self.period(local + timedelta(minutes=minutes)) != period:
-                    duration = min(duration, minutes*60)
-                    break
-            self.start_action(name, duration=duration)
+                self.routine_slot = slot
+            left = (slot.ends_at - local).total_seconds()
+            if slot.name == 'night':
+                name, duration = 'sleep', left
+            else:
+                plan = PLANS[slot.name]
+                name, duration = plan[self.routine_index % len(plan)]
+                self.routine_index += 1
+                if name == 'stroll':
+                    if not self.roaming or self.full_hidden or getattr(self, 'game_active', False):
+                        name, duration = 'sit', 45
+                    else:
+                        name = 'walk-right' if self.geometry().center().x() < self.current_area().center().x() else 'walk-left'
+                if duration:
+                    duration = min(duration, left)
+            self._selecting_auto = True
+            try:
+                self.start_action(name, duration=max(.01, duration) if duration else None)
+            finally:
+                self._selecting_auto = False
+
 
         def render(self):
             if not self.life_ready:
@@ -252,14 +269,50 @@ def install(base):
                     painter.drawPixmap(0,0,frame)
                     painter.end()
                     frame = result
+            if self.scenes.active and self.scene_allowed():
+                painter=QPainter(frame);painter.scale(self.width()/192,self.height()/208)
+                draw_scene(painter,self.cloud_pixmap,self.scenes.active,now-self.scenes.started,self.posture()=='lying');painter.end()
             self.display_pixmap = frame
             mask=frame.scaled(self.size());mask.setDevicePixelRatio(1)
             self.setMask(mask.mask())
             self.update()
 
+        def scene_allowed(self):
+            chat=getattr(self,'chat_window',None);hub=getattr(self,'hub',None)
+            return (self.life_ready and self.isVisible() and self.preferences['micro'] and self.state in ELIGIBLE_STATES
+                and not (self.closing or self.quiet_until or self.focus_until or self.full_hidden or self.dragging or self.pressing or self.pending
+                    or getattr(self,'opening_active',False) or getattr(self,'game_active',False) or getattr(self,'observed_game',False))
+                and not self.menu.isVisible() and not (chat and chat.isVisible()) and not (hub and hub.isVisible())
+                and not any(dialog.isVisible() for dialog in self.findChildren(QDialog,options=Qt.FindChildOption.FindDirectChildrenOnly)))
+
+        def update_scenes(self,now):
+            allowed=self.scene_allowed();before=self.scenes.active
+            if not allowed:self.scenes.next_at=max(self.scenes.next_at,now+300)
+            budget=bool(before or (not self.micro_director.active and now>=self.micro_director.event_ready))
+            self.scenes.update(now,allowed and budget,self.preferences['cloud'],max(4,self.preferences['frequency']),wings_ok=self.posture()=='standing')
+            if self.scenes.active and not before:
+                self.micro_director.active=None;self.micro_director.event_ready=now+max(180,self.preferences['frequency']*60)
+                self.micro_director.next_gesture=max(self.micro_director.next_gesture,self.micro_director.event_ready)
+            elif before and not self.scenes.active:
+                self.micro_director.next_gesture=max(self.micro_director.next_gesture,now+180)
+
+        def preview_scene(self):
+            if self.scene_allowed():
+                now=time.monotonic();self.micro_director.active=None
+                self.micro_director.blink_start=-1e9
+                self.scenes.update(now,True,self.preferences['cloud'],max(4,self.preferences['frequency']),manual=True,wings_ok=self.posture()=='standing')
+                self.micro_director.event_ready=now+180;self.micro_director.next_gesture=now+180;self.micro_timer.start();self.render()
+
+        def chosen_frame(self):
+            if self.life_ready and self.scenes.active and self.state in ('idle','working') and self.scene_allowed():
+                face=face_for(self.scenes.active,time.monotonic()-self.scenes.started)
+                if face:
+                    row,index=face;return self.look_frames[index] if row=='look' else self.frames[row][index]
+            return super().chosen_frame()
+
         def refresh_micro(self):
             self.render()
-            if not self.micro_director.animating(time.monotonic()):self.micro_timer.stop()
+            if not self.micro_director.animating(time.monotonic()) and not self.scenes.active:self.micro_timer.stop()
 
         def reset_micro_schedule(self):
             now=time.monotonic();self.micro_director.next_blink=now+random.uniform(20,45);self.micro_director.configure(self.preferences['frequency'],now)
@@ -309,11 +362,12 @@ def install(base):
                         self.hide(); self.bubble.hide(); self.cloud_widget.hide()
                     else:
                         self.show(); self.restore_position()
+            self.update_scenes(now)
             chat=getattr(self,'chat_window',None)
             busy=bool(chat and chat.isVisible())
-            blocked=bool(self.quiet_until or self.full_hidden or not self.isVisible() or self.dragging or self.pending or self.menu.isVisible())
+            blocked=bool(self.quiet_until or self.full_hidden or not self.isVisible() or self.dragging or self.pending or self.menu.isVisible() or bool(self.scenes.active))
             self.micro_director.poll(now,self.state,enabled=self.preferences['micro'],blocked=blocked,focused=bool(self.focus_until or getattr(self,'observed_game',False) or getattr(self,'game_active',False)),busy=busy,gaze=getattr(self,'gaze_active',False))
-            if self.micro_director.animating(now) and not self.micro_timer.isActive():self.micro_timer.start()
+            if (self.micro_director.animating(now) or self.scenes.active) and not self.micro_timer.isActive():self.micro_timer.start()
             if self.preferences['cloud'] and not (blocked or self.focus_until or busy or self.state=='sleep' or getattr(self,'observed_game',False)) and now >= self.next_cloud:
                 self.cloud_until = now+6
                 self.next_cloud = now+random.uniform(600,1200)
@@ -404,5 +458,29 @@ def install(base):
             if self.life_ready:
                 self.cloud_widget.hide(); self.bubble.hide()
             super().begin_goodbye()
+
+        def apply_schedule(self):
+            """Changing the saved clock must not cut off a manual or focus action."""
+            self.routine_slot = None
+            self._next_schedule_check = 0
+            if self.state == 'idle':
+                self.next_auto_at = time.monotonic()
+
+
+        def check_schedule(self, now):
+            if now < self._next_schedule_check or self.focus_until or self.quiet_until:
+                return
+            if self.dragging or self.pressing or self.menu.isVisible() or getattr(self, 'opening_active', False):
+                return
+            self._next_schedule_check = now + 1
+            local = datetime.now()
+            sample = self._clock_sample
+            self._clock_sample = (local, now)
+            clock_changed = sample is not None and abs((local - sample[0]).total_seconds() - (now - sample[1])) > 3
+            if self.routine_owned and (clock_changed or self.routine_slot != current_slot(local, self.preferences)):
+                self.pending = None
+                self.routine_slot = None
+                self.auto_action(local=local)
+
 
     return LifePet

@@ -118,8 +118,7 @@ class ChatWindow(QWidget):
             except Exception as exc:local_reply='这件事暂时没完成：'+str(exc)
             if local_reply is not None:
                 self.input.clear();self.transcript.extend(['你：'+text,self.pet.companion_name+'：'+local_reply])
-                self.history.extend([{'role':'user','content':text},{'role':'assistant','content':local_reply}]);self.history=self.history[-20:]
-                self.persist(text);self.status.setText('已处理。');self.show_text();return
+                self.status.setText('已处理。');self.show_text();return
         try:
             if not load_key():self.configure();return
         except Exception:self.status.setText('本机密钥读取失败，请重新配置。');return

@@ -1,4 +1,4 @@
-name: Publish GPT桌宠 4.2.1
+name: Publish GPT桌宠 4.4.0
 
 on:
   push:
@@ -25,6 +25,10 @@ jobs:
       - name: Check memory and model permissions
         run: |
           python -m pip install -r requirements.txt
+          python check_merged.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python check_today_hub.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python check_passthrough.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python check_micro.py
@@ -58,9 +62,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release view v4.2.1 2>$null
+          gh release view v4.4.0 2>$null
           if ($LASTEXITCODE -eq 0) {
-            gh release upload v4.2.1 'dist/GPT-zhuochong-share.zip' --clobber
+            gh release upload v4.4.0 'dist/GPT-zhuochong-share.zip' --clobber
           } else {
-            gh release create v4.2.1 'dist/GPT-zhuochong-share.zip' --target $env:GITHUB_SHA --title 'GPT桌宠 4.2.1 · 记忆陪伴版' --notes '新增低频眨眼、好奇歪头、轻摆尾巴、抱云与聊天回应；专注、睡眠优先。保留构筑开场、加密记忆与目录限制。填写自己的DeepSeek API即可聊天。'
+            gh release create v4.4.0 'dist/GPT-zhuochong-share.zip' --target $env:GITHUB_SHA --title 'GPT桌宠 4.4.0 · 记忆陪伴版' --notes '合并今日管家、本地加密待办提醒、时钟作息与小云彩蛋，保留构筑开场、低频动作、置顶、鼠标穿透与加密记忆。'
           }
